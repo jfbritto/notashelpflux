@@ -186,8 +186,9 @@ A senha aparece uma vez só, na saída do comando.
    Media Holdings confirmou 010101/1.01, e o config já tem o NBS
    (1.1502.20.00) também confirmado.
 
-4. Conferir o limite do plano da Notaas. O gratuito é de 50 notas por mês, e a
-   partir daqui as origens somam.
+4. Conferir o limite do plano da Notaas. O gratuito é de 20 notas por mês
+   (corrigido pelo João em 29/11/2026; antes estava 50), e a partir daqui as
+   origens somam.
 
 ## Ligar um SaaS à API
 
