@@ -1046,7 +1046,7 @@ Dois jobs: `test` (MySQL de serviço, PHP 8.3, `php artisan test --stop-on-failu
 
 nginx para `notas.helpflux.com.br`, php-fpm, banco `notashelpflux`, certificado por Let's Encrypt, e o `.env` de produção com `FISCAL_EMISSOR=notaas` e a chave da Notaas.
 
-**Conferir antes:** o plano gratuito da Notaas é de 50 notas por mês, e a partir daqui somam-se as origens (spec §12).
+**Conferir antes:** o plano gratuito da Notaas é de 20 notas por mês (corrigido em 29/11/2026; antes estava 50), e a partir daqui somam-se as origens (spec §12).
 
 - [ ] **Step 3: Primeira emissão real, conferida campo a campo**
 

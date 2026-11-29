@@ -471,7 +471,7 @@ entrar, cancelar é ir ao portal nacional, e a plataforma reflete pelo webhook.
 
 | risco | mitigação |
 |---|---|
-| Plano gratuito da Notaas é de 50 notas/mês, e passamos a somar três origens | Conferir o limite antes da virada; o custo do plano pago entra na decisão |
+| Plano gratuito da Notaas é de 20 notas/mês (corrigido em 29/11/2026; antes estava 50), e passamos a somar três origens | Conferir o limite antes da virada; o custo do plano pago entra na decisão |
 | O webhook único da conta Notaas força a virada em janela | Fazer com a fila vazia, e o `GET` de consulta como rede |
 | Perfil de nutrição errado gera nota fiscal errada | Primeira emissão real conferida contra o DANFSe de 06/08/2026, campo a campo |
 | Busca de CNPJ por serviço externo indisponível | Degradar para digitação; a busca é conveniência, não dependência |
