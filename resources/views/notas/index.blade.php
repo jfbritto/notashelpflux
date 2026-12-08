@@ -149,6 +149,12 @@
                                             };
                                         @endphp
                                         <span class="inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium {{ $cor }}">{{ $rotulo }}</span>
+                                        {{-- O número do DANFSe, para achar a nota no portal. Número
+                                             comprido é de nota antiga que a correção de 08/12/2026
+                                             não alcançou, e fica de fora. --}}
+                                        @if(in_array($nota->status, ['emitida', 'cancelada'], true) && filled($nota->numero) && strlen($nota->numero) <= 15)
+                                            <span class="ml-1 whitespace-nowrap text-xs tabular-nums text-gray-500">nº {{ $nota->numero }}</span>
+                                        @endif
                                         {{-- Cancelamento pedido é ASSÍNCRONO: a nota continua "Emitida" (o
                                              documento ainda vale) até o emissor confirmar. Sem este aviso,
                                              clicar em Cancelar pareceria não ter feito nada. --}}

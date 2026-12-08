@@ -47,7 +47,8 @@ class NotaFactory extends Factory
     {
         return $this->state(fn () => [
             'status' => 'emitida',
-            'numero' => '32045592258063432000121000000000000126089909776545',
+            // O número é o que está dentro da chave (ChaveDeAcesso).
+            'numero' => '1',
             'chave_acesso' => '32045592258063432000121000000000000126089909776545',
             'emitida_em' => now(),
         ]);

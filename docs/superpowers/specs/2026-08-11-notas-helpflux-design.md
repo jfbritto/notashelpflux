@@ -100,7 +100,7 @@ Uma tabela para as três origens. O que muda entre elas é o valor da coluna
 | `valor`, `competencia` | valor e mês de competência |
 | `status` | `processando` \| `emitida` \| `erro` \| `cancelada` |
 | `notaas_invoice_id` | o id da Notaas; é por ele que o webhook encontra a nota |
-| `chave_acesso`, `numero` | identificação no padrão nacional |
+| `chave_acesso`, `numero` | identificação no padrão nacional: a chave de 50 posições e o número do DANFSe ("69"), que sai de dentro dela |
 | `pdf_url`, `xml_url` | links públicos que a Notaas devolve |
 | `erro` | mensagem da recusa, para aparecer na tela |
 | `emitida_em`, `criada_por` | quando fechou e quem emitiu (nulo quando veio pela API) |

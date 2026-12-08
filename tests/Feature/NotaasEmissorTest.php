@@ -46,13 +46,13 @@ class NotaasEmissorTest extends TestCase
     }
 
     /**
-     * No padrão nacional o número É a chave de acesso, 50 dígitos, e a Notaas
-     * devolve a mesma chave em dois campos, num deles com o prefixo "NFS".
-     * Gravar o prefixado fez a tela de um cliente mostrar "NFS3204559...".
+     * O número do DANFSe não vem em campo próprio: está dentro da chave de
+     * acesso. No webhook o nNFSe é a chave com o prefixo "NFS", e gravá-lo
+     * como número fez os SaaS mostrarem 50 dígitos ao cliente.
      */
-    public function test_o_prefixo_nfs_e_removido_do_numero_e_da_chave(): void
+    public function test_o_numero_sai_de_dentro_da_chave(): void
     {
-        $chave = '32045592258063432000121000000000000126089909776545';
+        $chave = '32045592258063432000121000000000006926121234567890';
 
         Http::fake(['*/invoices/*/status' => Http::response([
             'status' => 'issued',
@@ -64,7 +64,44 @@ class NotaasEmissorTest extends TestCase
         $retorno = (new NotaasEmissor)->consultar('abc-123');
 
         $this->assertSame('emitida', $retorno['status']);
-        $this->assertSame($chave, $retorno['numero']);
+        $this->assertSame('69', $retorno['numero']);
+        $this->assertSame($chave, $retorno['chave_acesso']);
+    }
+
+    /**
+     * Na consulta, o numeroNfe é o id da DPS com prefixo (série 01608 e o
+     * número da DPS), e não o número da nota. Até 08/12/2026 era ele que ia
+     * para o número.
+     */
+    public function test_o_id_da_dps_da_consulta_nao_vira_numero_nem_chave(): void
+    {
+        $chave = '32045592258063432000121000000000006926121234567890';
+
+        Http::fake(['*/invoices/*/status' => Http::response([
+            'status' => 'issued',
+            'chNFSe' => $chave,
+            'numeroNfe' => 'NFS'.'3204559'.'2'.'58063432000121'.'01608'.'000000000000041',
+        ], 200)]);
+
+        $retorno = (new NotaasEmissor)->consultar('abc-123');
+
+        $this->assertSame('69', $retorno['numero']);
+        $this->assertSame($chave, $retorno['chave_acesso']);
+    }
+
+    /** Sem chNFSe, a chave ainda é lida do nNFSe quando ele traz uma. */
+    public function test_sem_chnfse_a_chave_vem_do_nnfse(): void
+    {
+        $chave = '32045592258063432000121000000000006926121234567890';
+
+        Http::fake(['*/invoices/*/status' => Http::response([
+            'status' => 'issued',
+            'nNFSe' => 'NFS'.$chave,
+        ], 200)]);
+
+        $retorno = (new NotaasEmissor)->consultar('abc-123');
+
+        $this->assertSame('69', $retorno['numero']);
         $this->assertSame($chave, $retorno['chave_acesso']);
     }
 
@@ -80,15 +117,18 @@ class NotaasEmissorTest extends TestCase
         $this->assertSame('185', (new NotaasEmissor)->consultar('abc-123')['numero']);
     }
 
-    /** A Notaas já usou nomes diferentes; cair no terceiro campo é barato. */
-    public function test_a_chave_tambem_e_lida_de_numero_nfe(): void
+    /** Número curto sem chave nacional: vale o número, e a chave fica vazia. */
+    public function test_numero_curto_sem_chave(): void
     {
         Http::fake(['*/invoices/*/status' => Http::response([
             'status' => 'authorized',
-            'numeroNfe' => 'NFS999',
+            'numeroNfe' => 'NFS000999',
         ], 200)]);
 
-        $this->assertSame('999', (new NotaasEmissor)->consultar('abc-123')['chave_acesso']);
+        $retorno = (new NotaasEmissor)->consultar('abc-123');
+
+        $this->assertSame('999', $retorno['numero']);
+        $this->assertNull($retorno['chave_acesso']);
     }
 
     public function test_recusa_do_emissor_vira_erro_com_mensagem(): void
