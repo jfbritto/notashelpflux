@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\RecebeWebhookDaNotaas;
 use Tests\TestCase;
 
 /**
@@ -20,7 +21,7 @@ use Tests\TestCase;
  */
 class RetornoAplicacaoTest extends TestCase
 {
-    use RefreshDatabase;
+    use RecebeWebhookDaNotaas, RefreshDatabase;
 
     private const URL = 'https://hotelemdia.test/webhooks/notas';
 
@@ -39,9 +40,6 @@ class RetornoAplicacaoTest extends TestCase
     {
         parent::setUp();
         Http::fake(fn () => Http::response(['ok' => true], $this->statusDoSaas, $this->headersDoSaas));
-        // Sem segredo da Notaas configurado, o webhook dela passa sem
-        // assinatura (o estado do primeiro dia); aqui interessa o outro lado.
-        config(['fiscal.notaas.webhook_secret' => null]);
     }
 
     protected function tearDown(): void
@@ -66,12 +64,6 @@ class RetornoAplicacaoTest extends TestCase
             'referencia_externa' => 'fatura-1',
             'notaas_invoice_id' => 'abc-123',
         ]);
-    }
-
-    /** @param  array<string, mixed>  $corpo */
-    private function webhookDaNotaas(array $corpo)
-    {
-        return $this->postJson('/webhooks/notaas', $corpo);
     }
 
     /** @return array<int, Request> */

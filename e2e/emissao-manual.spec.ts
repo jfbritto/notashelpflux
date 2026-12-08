@@ -187,6 +187,23 @@ test.describe('emissão manual', () => {
     await expect(page.locator('#tomador_documento')).toHaveValue('11.222.333/0001-81');
   });
 
+  /** O clique duplo em "Emitir nota" chegou a emitir duas notas iguais. */
+  test('o clique duplo emite uma nota só', async ({ page }) => {
+    await page.goto('/notas/nova');
+
+    await page.locator('#tomador_documento').fill('11222333000181');
+    await page.locator('#tomador_nome').fill('Clínica Clique Duplo Ltda');
+    await page.locator('#tomador_cep').fill('29055450');
+    await page.locator('#tomador_cep').blur();
+    await expect(page.locator('#tomador_cidade')).toHaveValue('Vitória');
+    await page.locator('#valor').fill('35000');
+
+    await page.getByRole('button', { name: 'Emitir nota' }).dblclick();
+
+    await expect(page.getByText(/Nota enviada para emissão|já tinha sido enviada/i)).toBeVisible();
+    await expect(page.getByText('Clínica Clique Duplo Ltda')).toHaveCount(1);
+  });
+
   test('a tela recusa valor zerado sem perder o que foi digitado', async ({ page }) => {
     await page.goto('/notas/nova');
 

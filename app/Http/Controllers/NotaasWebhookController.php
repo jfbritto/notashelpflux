@@ -103,8 +103,14 @@ class NotaasWebhookController extends Controller
     {
         $segredo = config('fiscal.notaas.webhook_secret');
 
+        // Sem segredo não há o que conferir, e até 08/12/2026 isso deixava
+        // passar qualquer POST: quem soubesse um invoiceId marcava a nota
+        // como emitida e o SaaS recebia o aviso. Recusar não perde nota: a
+        // Notaas tenta de novo por 2 h e a reconciliação busca o desfecho.
         if (blank($segredo)) {
-            return true;
+            Log::error('Notaas webhook recusado: NOTAAS_WEBHOOK_SECRET vazio. Copie o segredo do painel da Notaas para o .env.');
+
+            return false;
         }
 
         return hash_equals(

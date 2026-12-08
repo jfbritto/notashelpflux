@@ -29,8 +29,8 @@ class EmitirNota
     public function emitir(array $dados): Nota
     {
         // Idempotência: a mesma referência da mesma origem devolve a nota que
-        // já existe, sem reenviar. Vale para a API; nota manual não tem
-        // referência e nunca cai aqui.
+        // já existe, sem reenviar. Vale para a API e para a tela, onde a
+        // referência é o formulário que enviou (o clique duplo cai aqui).
         if ($existente = $this->existente($dados)) {
             return $existente;
         }
@@ -39,9 +39,10 @@ class EmitirNota
             $nota = Nota::create($dados + ['status' => 'processando']);
         } catch (UniqueConstraintViolationException $e) {
             // Duas chamadas com a mesma referência no mesmo instante (o SaaS
-            // repetiu depois de um timeout): as duas passaram pela consulta
-            // acima, e o índice único (origem, referencia_externa) barrou a
-            // segunda. Ela devolve a que a primeira criou, sem reenviar.
+            // repetiu depois de um timeout, ou o clique duplo na tela): as
+            // duas passaram pela consulta acima, e o índice único (origem,
+            // referencia_externa) barrou a segunda. Ela devolve a que a
+            // primeira criou, sem reenviar.
             return $this->existente($dados) ?? throw $e;
         }
 

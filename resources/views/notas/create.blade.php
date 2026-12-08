@@ -38,8 +38,15 @@
                 </p>
             @endif
 
-            <form method="POST" action="{{ route('notas.store') }}" x-data="formularioDaNota(@js($inicial))">
+            <form method="POST" action="{{ route('notas.store') }}" x-data="formularioDaNota(@js($inicial))"
+                  @submit="enviando = true" @pageshow.window="enviando = false">
                 @csrf
+                {{-- Um envio por formulário aberto: o clique duplo manda o mesmo
+                     valor duas vezes, e o servidor devolve a nota que o primeiro
+                     criou (EmitirNota::existente) em vez de emitir outra. Depois de
+                     um erro de validação o valor volta igual, porque a nota ainda
+                     não existe. --}}
+                <input type="hidden" name="envio" value="{{ old('envio', (string) \Illuminate\Support\Str::uuid()) }}">
 
                 <div class="mb-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5">
                     <x-cabecalho-da-secao icone="servico" titulo="Tipo de serviço"
@@ -196,8 +203,9 @@
 
                 <div class="flex items-center justify-end gap-3">
                     <a href="{{ route('notas.index') }}" class="text-sm text-gray-500 hover:text-gray-700">Cancelar</a>
-                    <button type="submit" class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700">
-                        Emitir nota
+                    <button type="submit" :disabled="enviando"
+                            class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60">
+                        <span x-text="enviando ? 'Enviando...' : 'Emitir nota'">Emitir nota</span>
                     </button>
                 </div>
             </form>
@@ -227,6 +235,9 @@
                 localIbge: inicial.localIbge,
                 valor: @js((string) old('valor', $modelo->valor ?? '')),
                 erroCep: '',
+                // Trava o botão do submit até a resposta. O pageshow destrava
+                // quando o navegador volta para esta página pelo histórico.
+                enviando: false,
                 buscandoCnpj: false,
                 cnpjPreenchido: false,
                 cnpjSituacao: '',

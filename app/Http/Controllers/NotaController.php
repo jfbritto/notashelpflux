@@ -8,6 +8,7 @@ use App\Services\CancelarNota;
 use App\Services\EmitirNota;
 use App\Services\VerificarNota;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\View\View;
 
 class NotaController extends Controller
@@ -103,14 +104,19 @@ class NotaController extends Controller
 
     public function store(EmitirNotaRequest $request, EmitirNota $emitirNota)
     {
-        $dados = $request->validated();
+        $dados = Arr::except($request->validated(), 'envio');
+        $envio = $request->validated('envio');
 
         // array_merge e não `+`: com `+` a chave da ESQUERDA vence, e as
         // limpezas abaixo seriam descartadas em favor do que veio do
         // formulário (o documento chegaria mascarado numa coluna de 14).
         $nota = $emitirNota->emitir(array_merge($dados, [
             'origem' => 'manual',
-            'referencia_externa' => null,
+            // A referência da nota manual é o formulário que a enviou. Com
+            // ela, o segundo clique em "Emitir nota" cai na mesma idempotência
+            // da API (o índice único de origem e referência) e não emite outra
+            // nota. Antes de 08/12/2026 era nula, e o clique duplo emitia duas.
+            'referencia_externa' => $envio ? 'tela-'.$envio : null,
             // O perfil vem do formulário, mas só pode ser um dos definidos em
             // config/fiscal.php (a validação recusa o resto). Os códigos de
             // tributação continuam saindo do servidor, nunca do navegador.
@@ -121,6 +127,10 @@ class NotaController extends Controller
         ]));
 
         return redirect()->route('notas.index')->with('sucesso', match (true) {
+            // O mesmo formulário de novo (clique duplo, ou o F5 depois de
+            // enviar): a nota é a que o primeiro envio criou, e nada saiu.
+            ! $nota->wasRecentlyCreated => 'Esta nota já tinha sido enviada, e não foi emitida de novo. '
+                .'Confira o estado dela na lista.',
             $nota->status === 'erro' => 'O emissor recusou a nota: '.$nota->erro,
             // Sem resposta no envio. Emitir de novo é o que duplicaria a nota:
             // o reenvio com a mesma chave é da plataforma, não de quem emite.

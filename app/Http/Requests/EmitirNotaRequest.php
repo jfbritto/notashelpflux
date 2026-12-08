@@ -61,6 +61,10 @@ class EmitirNotaRequest extends FormRequest
 
             'descricao' => ['required', 'string', 'max:1000'],
             'valor' => ['required', 'numeric', 'min:0.01'],
+
+            // O identificador do formulário aberto, contra o clique duplo.
+            // Opcional: uma tela aberta antes do deploy chega sem ele.
+            'envio' => ['nullable', 'uuid'],
         ];
     }
 
