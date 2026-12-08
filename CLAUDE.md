@@ -40,7 +40,8 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   tem `notaas_invoice_id`.
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
-  com regras diferentes.
+  com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
+  e nos testes o evento vai assinado (`Tests\Concerns\RecebeWebhookDaNotaas`).
 
 ## Armadilhas da Notaas (já pagas)
 

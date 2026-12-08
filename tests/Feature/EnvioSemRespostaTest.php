@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Tests\Concerns\RecebeWebhookDaNotaas;
 use Tests\TestCase;
 
 /**
@@ -31,7 +32,7 @@ use Tests\TestCase;
  */
 class EnvioSemRespostaTest extends TestCase
 {
-    use RefreshDatabase;
+    use RecebeWebhookDaNotaas, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -341,10 +342,9 @@ class EnvioSemRespostaTest extends TestCase
      */
     public function test_o_webhook_nao_acha_nota_pela_referencia(): void
     {
-        config(['fiscal.notaas.webhook_secret' => null]);
         $nota = Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'inv-9', 'notaas_invoice_id' => null]);
 
-        $this->postJson('/webhooks/notaas', ['event' => 'nfse.issued', 'data' => [
+        $this->webhookDaNotaas(['event' => 'nfse.issued', 'data' => [
             'invoiceId' => 'desconhecido', 'referencia' => 'inv-9', 'status' => 'issued', 'chNFSe' => '123',
         ]])->assertOk();
 

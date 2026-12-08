@@ -4,64 +4,55 @@ namespace Tests\Feature;
 
 use App\Models\Nota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Tests\Concerns\RecebeWebhookDaNotaas;
 use Tests\TestCase;
 
 class NotaasWebhookTest extends TestCase
 {
-    use RefreshDatabase;
-
-    private const SEGREDO = 'segredo-de-teste';
-
-    /** @param  array<string, mixed>  $corpo */
-    private function assinado(array $corpo, ?string $segredo = null): array
-    {
-        $json = json_encode($corpo);
-
-        return ['X-Notaas-Signature' => 'sha256='.hash_hmac('sha256', $json, $segredo ?? self::SEGREDO)];
-    }
-
-    /** @param  array<string, mixed>  $corpo */
-    private function enviar(array $corpo, array $headers = [])
-    {
-        return $this->call(
-            'POST',
-            '/webhooks/notaas',
-            [],
-            [],
-            [],
-            $this->transformHeadersToServerVars($headers + ['Content-Type' => 'application/json']),
-            json_encode($corpo),
-        );
-    }
+    use RecebeWebhookDaNotaas, RefreshDatabase;
 
     public function test_assinatura_invalida_e_recusada(): void
     {
-        config(['fiscal.notaas.webhook_secret' => self::SEGREDO]);
         $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
 
         $corpo = ['event' => 'nfse.issued', 'data' => ['invoiceId' => 'abc-123']];
 
         // Nos testes o Laravel desliga o CSRF sozinho: a exclusão da rota é
         // conferida no RotaDoWebhookSemCsrfTest, não aqui.
-        $this->enviar($corpo, $this->assinado($corpo, 'segredo-errado'))->assertStatus(401);
+        $this->webhookDaNotaas($corpo, [
+            'X-Notaas-Signature' => 'sha256='.hash_hmac('sha256', json_encode($corpo), 'segredo-errado'),
+        ])->assertStatus(401);
 
         $this->assertSame('processando', $nota->fresh()->status);
     }
 
-    /** O estado do primeiro dia, antes de cadastrar o segredo no painel. */
-    public function test_sem_segredo_configurado_o_webhook_passa(): void
+    /**
+     * Sem segredo não há o que conferir, e até 08/12/2026 isso abria a porta:
+     * qualquer POST com um invoiceId conhecido marcava a nota como emitida e
+     * avisava o SaaS. Agora recusa, e a reconciliação busca o desfecho.
+     */
+    public function test_sem_segredo_configurado_o_webhook_recusa_tudo(): void
     {
         config(['fiscal.notaas.webhook_secret' => null]);
-        Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        Log::spy();
+        $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        $corpo = ['event' => 'nfse.issued', 'data' => ['invoiceId' => 'abc-123', 'chNFSe' => '123']];
+        $json = json_encode($corpo);
 
-        $this->enviar(['event' => 'nfse.issued', 'data' => [
-            'invoiceId' => 'abc-123', 'chNFSe' => '123',
-        ]])->assertOk();
+        // Sem assinatura, e com a assinatura de uma chave vazia, que é o que
+        // um segredo em branco daria.
+        foreach ([[], ['HTTP_X_NOTAAS_SIGNATURE' => 'sha256='.hash_hmac('sha256', $json, '')]] as $servidor) {
+            $this->call('POST', '/webhooks/notaas', [], [], [], $servidor + ['CONTENT_TYPE' => 'application/json'], $json)
+                ->assertStatus(401);
+        }
+
+        $this->assertSame('processando', $nota->fresh()->status);
+        Log::shouldHaveReceived('error')->withArgs(fn ($mensagem) => str_contains($mensagem, 'NOTAAS_WEBHOOK_SECRET'));
     }
 
     public function test_o_evento_de_emissao_fecha_a_nota_pelo_id_do_emissor(): void
     {
-        config(['fiscal.notaas.webhook_secret' => self::SEGREDO]);
         $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
         $chave = '32045592258063432000121000000000000126089909776545';
 
@@ -73,7 +64,7 @@ class NotaasWebhookTest extends TestCase
             'pdfUrl' => 'https://storage.notaas.test/n.pdf',
         ]];
 
-        $this->enviar($corpo, $this->assinado($corpo))->assertOk();
+        $this->webhookDaNotaas($corpo)->assertOk();
 
         $nota->refresh();
         $this->assertSame('emitida', $nota->status);
@@ -87,10 +78,9 @@ class NotaasWebhookTest extends TestCase
      */
     public function test_documents_ready_anexa_links_e_nao_mexe_no_status(): void
     {
-        config(['fiscal.notaas.webhook_secret' => null]);
         $nota = Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-123']);
 
-        $this->enviar(['event' => 'nfse.documents_ready', 'data' => [
+        $this->webhookDaNotaas(['event' => 'nfse.documents_ready', 'data' => [
             'invoiceId' => 'abc-123', 'xmlUrl' => 'https://storage.notaas.test/n.xml',
         ]])->assertOk();
 
@@ -102,10 +92,9 @@ class NotaasWebhookTest extends TestCase
     /** Depender só do corpo ou só do header é apostar em qual eles mantêm. */
     public function test_o_tipo_do_evento_e_aceito_no_header(): void
     {
-        config(['fiscal.notaas.webhook_secret' => null]);
         $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
 
-        $this->enviar(
+        $this->webhookDaNotaas(
             ['data' => ['invoiceId' => 'abc-123', 'errorMessage' => 'E0120']],
             ['X-Notaas-Event' => 'nfse.error'],
         )->assertOk();
@@ -116,8 +105,6 @@ class NotaasWebhookTest extends TestCase
     /** Nota que não conhecemos não pode fazer o emissor reenfileirar para sempre. */
     public function test_nota_desconhecida_responde_ok(): void
     {
-        config(['fiscal.notaas.webhook_secret' => null]);
-
-        $this->enviar(['event' => 'nfse.issued', 'data' => ['invoiceId' => 'nao-existe']])->assertOk();
+        $this->webhookDaNotaas(['event' => 'nfse.issued', 'data' => ['invoiceId' => 'nao-existe']])->assertOk();
     }
 }

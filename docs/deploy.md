@@ -102,8 +102,8 @@ QUEUE_CONNECTION=database
 FISCAL_EMISSOR=notaas
 NOTAAS_API_KEY=<chave da conta Notaas>
 # Segredo de assinatura do endpoint /webhooks/notaas, do painel da Notaas.
-# Vazio, a rota aceita qualquer POST como se viesse da Notaas: com o endpoint
-# cadastrado lá, ele precisa estar preenchido.
+# Obrigatório: vazio, a rota recusa todo evento com 401 (desde 08/12/2026;
+# antes aceitava qualquer POST) e as notas só fecham pela reconciliação.
 NOTAAS_WEBHOOK_SECRET=<segredo do webhook no painel da Notaas>
 ```
 

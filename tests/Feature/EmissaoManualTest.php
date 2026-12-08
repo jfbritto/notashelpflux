@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Nota;
 use App\Models\User;
+use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\PayloadDaNota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class EmissaoManualTest extends TestCase
@@ -19,6 +21,12 @@ class EmissaoManualTest extends TestCase
     {
         parent::setUp();
         $this->emissora = User::factory()->create(['papel' => 'emissor']);
+    }
+
+    protected function tearDown(): void
+    {
+        EmissorFalso::esquecer();
+        parent::tearDown();
     }
 
     /** @return array<string, mixed> */
@@ -217,6 +225,65 @@ class EmissaoManualTest extends TestCase
         $this->actingAs($this->emissora)
             ->post(route('notas.store'), $this->formulario(['tomador_cidade' => '', 'tomador_uf' => '']))
             ->assertSessionHasErrors(['tomador_cidade', 'tomador_uf']);
+    }
+
+    /**
+     * O clique duplo em "Emitir nota" mandava o formulário duas vezes e saíam
+     * duas notas para o mesmo cliente. O segundo envio do mesmo formulário
+     * devolve a nota do primeiro, sem passar pelo emissor.
+     */
+    public function test_o_mesmo_formulario_enviado_duas_vezes_emite_uma_nota(): void
+    {
+        $formulario = $this->formulario(['envio' => (string) Str::uuid()]);
+
+        $this->actingAs($this->emissora)->post(route('notas.store'), $formulario)
+            ->assertSessionHas('sucesso', fn ($m) => str_starts_with($m, 'Nota enviada'));
+        $this->actingAs($this->emissora)->post(route('notas.store'), $formulario)
+            ->assertRedirect(route('notas.index'))
+            ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'já tinha sido enviada'));
+
+        $this->assertSame(1, Nota::count());
+        $this->assertCount(1, EmissorFalso::chavesEnviadas());
+        $this->assertSame('tela-'.$formulario['envio'], Nota::first()->referencia_externa);
+    }
+
+    /** Cada formulário aberto é um envio: emitir de novo pela tela continua possível. */
+    public function test_formularios_diferentes_emitem_notas_diferentes(): void
+    {
+        $this->actingAs($this->emissora)->post(route('notas.store'), $this->formulario(['envio' => (string) Str::uuid()]));
+        $this->actingAs($this->emissora)->post(route('notas.store'), $this->formulario(['envio' => (string) Str::uuid()]));
+
+        $this->assertSame(2, Nota::count());
+    }
+
+    /** Uma tela aberta antes do deploy chega sem o campo, e emite como antes. */
+    public function test_formulario_sem_identificador_ainda_emite(): void
+    {
+        $this->actingAs($this->emissora)->post(route('notas.store'), $this->formulario())
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(Nota::first()->referencia_externa);
+    }
+
+    public function test_identificador_que_nao_e_uuid_e_recusado(): void
+    {
+        $this->actingAs($this->emissora)
+            ->post(route('notas.store'), $this->formulario(['envio' => 'qualquer-coisa']))
+            ->assertSessionHasErrors('envio');
+
+        $this->assertSame(0, Nota::count());
+    }
+
+    public function test_a_tela_traz_um_identificador_por_formulario(): void
+    {
+        $primeira = $this->actingAs($this->emissora)->get(route('notas.create'))->assertOk()->getContent();
+        $segunda = $this->actingAs($this->emissora)->get(route('notas.create'))->getContent();
+
+        preg_match('/name="envio" value="([^"]+)"/', $primeira, $a);
+        preg_match('/name="envio" value="([^"]+)"/', $segunda, $b);
+
+        $this->assertTrue(Str::isUuid($a[1] ?? ''));
+        $this->assertNotSame($a[1], $b[1] ?? null);
     }
 
     public function test_a_tela_abre_com_a_descricao_padrao_do_perfil(): void

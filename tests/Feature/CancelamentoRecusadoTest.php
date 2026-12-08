@@ -11,6 +11,7 @@ use App\Services\FecharNota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\RecebeWebhookDaNotaas;
 use Tests\TestCase;
 
 /**
@@ -25,7 +26,7 @@ use Tests\TestCase;
  */
 class CancelamentoRecusadoTest extends TestCase
 {
-    use RefreshDatabase;
+    use RecebeWebhookDaNotaas, RefreshDatabase;
 
     private const MOTIVO_DA_RECUSA = 'E0840 prazo de cancelamento expirado';
 
@@ -55,9 +56,7 @@ class CancelamentoRecusadoTest extends TestCase
 
     private function webhook(array $corpo)
     {
-        config(['fiscal.notaas.webhook_secret' => null]);
-
-        return $this->postJson('/webhooks/notaas', $corpo);
+        return $this->webhookDaNotaas($corpo);
     }
 
     public function test_o_nfse_error_do_cancelamento_recusado_nao_desfaz_a_nota(): void
