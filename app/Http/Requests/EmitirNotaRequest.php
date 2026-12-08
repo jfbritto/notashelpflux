@@ -60,7 +60,9 @@ class EmitirNotaRequest extends FormRequest
             'local_prestacao_ibge' => ['required', 'string', 'size:7'],
 
             'descricao' => ['required', 'string', 'max:1000'],
-            'valor' => ['required', 'numeric', 'min:0.01'],
+            // O teto é o da coluna (decimal 10,2), como na API: passar dele
+            // era erro de banco, uma tela de erro em vez de uma recusa.
+            'valor' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
 
             // O identificador do formulário aberto, contra o clique duplo.
             // Opcional: uma tela aberta antes do deploy chega sem ele.
@@ -87,6 +89,7 @@ class EmitirNotaRequest extends FormRequest
             'perfil.required' => 'Escolha o tipo de serviço da nota.',
             'perfil.in' => 'Esse tipo de serviço não pode ser emitido por aqui.',
             'valor.min' => 'O valor da nota precisa ser maior que zero.',
+            'valor.max' => 'O valor passa do limite de uma nota (R$ 99.999.999,99).',
             'local_prestacao_ibge.required' => 'Escolha onde o atendimento foi feito (o CEP preenche o município).',
             'tomador_cidade.required' => 'A cidade do cliente é obrigatória na nota.',
             'tomador_uf.required' => 'A UF do cliente é obrigatória na nota.',
