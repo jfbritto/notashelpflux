@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\ValidCpfCnpj;
+use App\Support\Documento;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -58,9 +59,9 @@ class EmitirNotaPelaApiRequest extends FormRequest
         return [
             function (Validator $validator) {
                 $tipo = $this->input('tomador.tipo');
-                $digitos = strlen(preg_replace('/\D/', '', (string) $this->input('tomador.documento')));
+                $documento = Documento::limpar((string) $this->input('tomador.documento'));
 
-                if (($tipo === 'pf' && $digitos === 14) || ($tipo === 'pj' && $digitos === 11)) {
+                if (($tipo === 'pf' && Documento::ehCnpj($documento)) || ($tipo === 'pj' && Documento::ehCpf($documento))) {
                     $validator->errors()->add('tomador.documento', $tipo === 'pf'
                         ? 'Tomador pessoa física precisa de CPF.'
                         : 'Tomador pessoa jurídica precisa de CNPJ.');

@@ -8,6 +8,7 @@ use App\Http\Resources\NotaResource;
 use App\Models\Aplicacao;
 use App\Models\Nota;
 use App\Services\EmitirNota;
+use App\Support\Documento;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -43,7 +44,7 @@ class NotaApiController extends Controller
             'perfil' => $aplicacao->perfil,
 
             'tomador_tipo' => $dados['tomador']['tipo'],
-            'tomador_documento' => preg_replace('/\D/', '', $dados['tomador']['documento']),
+            'tomador_documento' => Documento::limpar($dados['tomador']['documento']),
             'tomador_nome' => $dados['tomador']['nome'],
             'tomador_email' => $dados['tomador']['email'] ?? null,
             'tomador_cep' => preg_replace('/\D/', '', (string) ($endereco['cep'] ?? '')) ?: null,

@@ -89,7 +89,10 @@
                             {{-- Colado ou digitado, o CNPJ completo busca a empresa na
                                  Receita e preenche o cliente (ConsultaController::cnpj). --}}
                             <div class="relative">
-                                <input id="tomador_documento" name="tomador_documento" inputmode="numeric"
+                                {{-- O CNPJ pode ter letras (IN RFB 2.229/2024), então o teclado
+                                     do celular só fica numérico no CPF. --}}
+                                <input id="tomador_documento" name="tomador_documento"
+                                       :inputmode="ehPj ? 'text' : 'numeric'" :autocapitalize="ehPj ? 'characters' : 'off'"
                                        x-model="documento" @input="documento = mascararDocumento(documento); consultarCnpj()"
                                        @blur="consultarCnpj()"
                                        :placeholder="ehPj ? '00.000.000/0000-00' : '000.000.000-00'"
@@ -245,7 +248,7 @@
                 // O último CNPJ pedido, para o blur depois do colar não buscar
                 // de novo; e de qual CNPJ são os dados que estão na tela.
                 cnpjBuscado: '',
-                cnpjDosDados: (inicial.documento || '').toString().replace(/\D/g, ''),
+                cnpjDosDados: (inicial.documento || '').toString().toUpperCase().replace(/[^0-9A-Z]/g, ''),
 
                 init() {
                     this.documento = this.mascararDocumento(this.documento);
@@ -286,9 +289,22 @@
 
                 apenasDigitos(v) { return (v || '').toString().replace(/\D/g, ''); },
 
+                // O CNPJ alfanumérico (IN RFB 2.229/2024, desde julho de 2026)
+                // tem letras nas 12 primeiras posições; os dois dígitos
+                // verificadores continuam numéricos. O CPF segue só números.
+                caracteresDoCnpj(v) {
+                    let s = '';
+                    for (const c of (v || '').toString().toUpperCase().replace(/[^0-9A-Z]/g, '')) {
+                        if (s.length === 14) break;
+                        if (s.length < 12 || /\d/.test(c)) s += c;
+                    }
+                    return s;
+                },
+
                 mascararDocumento(v) {
-                    const d = this.apenasDigitos(v);
-                    return this.ehPj ? this.mascararCnpj(d.slice(0, 14)) : this.mascararCpf(d.slice(0, 11));
+                    return this.ehPj
+                        ? this.mascararCnpj(this.caracteresDoCnpj(v))
+                        : this.mascararCpf(this.apenasDigitos(v).slice(0, 11));
                 },
 
                 mascararCpf(d) {
@@ -384,7 +400,7 @@
                  * editável: a busca é conveniência, não dependência.
                  */
                 async consultarCnpj() {
-                    const cnpj = this.apenasDigitos(this.documento);
+                    const cnpj = this.caracteresDoCnpj(this.documento);
                     if (!this.ehPj || cnpj.length !== 14 || cnpj === this.cnpjBuscado) return;
 
                     const trocou = cnpj !== this.cnpjDosDados;
@@ -400,7 +416,7 @@
                         const r = await fetch(`/consultas/cnpj/${cnpj}`, { headers: { Accept: 'application/json' } });
                         // O documento mudou enquanto esperava: a resposta é de
                         // outro cliente.
-                        if (this.apenasDigitos(this.documento) !== cnpj) return;
+                        if (this.caracteresDoCnpj(this.documento) !== cnpj) return;
                         if (r.status !== 200) { this.cnpjAviso = 'Não achamos esse CNPJ na Receita. Preencha na mão.'; return; }
 
                         const d = await r.json();

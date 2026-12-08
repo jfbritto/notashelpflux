@@ -7,6 +7,7 @@ use App\Models\Nota;
 use App\Services\CancelarNota;
 use App\Services\EmitirNota;
 use App\Services\VerificarNota;
+use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\View\View;
@@ -121,7 +122,7 @@ class NotaController extends Controller
             // config/fiscal.php (a validação recusa o resto). Os códigos de
             // tributação continuam saindo do servidor, nunca do navegador.
             'competencia' => now()->format('Y-m'),
-            'tomador_documento' => preg_replace('/\D/', '', $dados['tomador_documento']),
+            'tomador_documento' => Documento::limpar($dados['tomador_documento']),
             'tomador_cep' => preg_replace('/\D/', '', (string) ($dados['tomador_cep'] ?? '')) ?: null,
             'criada_por' => $request->user()->id,
         ]));

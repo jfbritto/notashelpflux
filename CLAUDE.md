@@ -53,6 +53,9 @@ https://docs.notaas.com.br/endpoints antes de ir para o payload
 - O prestador não vai no corpo (E0120 se for).
 - `tomador.endereco` exige `cidade` e `uf`.
 - O NBS vai só com dígitos.
+- O CNPJ do tomador pode ter letras (IN RFB 2.229/2024): limpe com
+  `Documento::limpar`, nunca com `\D`. A Notaas aceita no Ambiente Nacional,
+  que é o nosso; motor municipal legado responde 400.
 - O local da prestação vai em `servico.localPrestacao`.
 - A emissão e o cancelamento são assíncronos (202). O desfecho chega pelo
   webhook ou pela reconciliação (`notas:reconciliar`, a cada 5 min).
