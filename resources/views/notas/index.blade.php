@@ -17,18 +17,27 @@
     @php
         // Como cada origem aparece na tela. "Manual" é quem emitiu aqui;
         // as demais chegaram pela API do SaaS correspondente. A lista vem de
-        // config/fiscal.php; aqui só se escolhe a cor, e origem sem cor
+        // config/fiscal.php; aqui só se escolhe o visual, e origem sem marca
         // própria cai no cinza em vez de sumir do filtro.
-        $cores = [
-            'manual' => 'bg-gray-100 text-gray-600 border-gray-200',
-            'treinaedu' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-            'helpdiet' => 'bg-sky-50 text-sky-700 border-sky-200',
-            'hotelemdia' => 'bg-violet-50 text-violet-700 border-violet-200',
-            'helpcheck' => 'bg-orange-50 text-orange-700 border-orange-200',
+        //
+        // Cada SaaS aparece com o próprio ícone e a paleta da própria logo
+        // (08/12/2026), copiados do repositório dele: o favicon, ou o ícone
+        // do app quando não há SVG, em public/img/origens. O texto vai no
+        // tom escuro da marca (contraste de leitura em letra pequena), e o
+        // fundo e a borda no tom principal, bem claros.
+        $marcas = [
+            'treinaedu' => ['icone' => 'treinaedu.png', 'texto' => '#4926F0', 'tom' => '#6D4EFF'],
+            'helpdiet' => ['icone' => 'helpdiet.png', 'texto' => '#3B7B45', 'tom' => '#3B7B45'],
+            'hotelemdia' => ['icone' => 'hotelemdia.svg', 'texto' => '#092A49', 'tom' => '#0E7C7D'],
+            'helpcheck' => ['icone' => 'helpcheck.svg', 'texto' => '#1A45D6', 'tom' => '#3B82FF'],
+            'nutriii' => ['icone' => 'nutriii.svg', 'texto' => '#5D1CB6', 'tom' => '#8A59F6'],
         ];
+        $cinza = 'bg-gray-100 text-gray-600 border-gray-200';
         $origens = collect(config('fiscal.origens'))->mapWithKeys(fn ($rotulo, $chave) => [$chave => [
             $chave === 'manual' ? $rotulo : 'API · '.$rotulo,
-            $cores[$chave] ?? 'bg-gray-100 text-gray-600 border-gray-200',
+            isset($marcas[$chave]) ? '' : $cinza,
+            isset($marcas[$chave]) ? "color: {$marcas[$chave]['texto']}; background-color: {$marcas[$chave]['tom']}14; border-color: {$marcas[$chave]['tom']}4D" : null,
+            isset($marcas[$chave]) ? asset('img/origens/'.$marcas[$chave]['icone']) : null,
         ]])->all();
         $ehAdmin = auth()->user()->ehAdmin();
     @endphp
@@ -125,7 +134,7 @@
                                     <td class="px-6 py-4">
                                         <p class="text-xs font-medium text-gray-700">{{ $perfis[$nota->perfil]['rotulo'] ?? ucfirst($nota->perfil) }}</p>
                                         @php
-                                            [$rotuloOrigem, $corOrigem] = $origens[$nota->origem] ?? [ucfirst($nota->origem), 'bg-gray-100 text-gray-600 border-gray-200'];
+                                            [$rotuloOrigem, $corOrigem, $estiloOrigem, $iconeOrigem] = $origens[$nota->origem] ?? [ucfirst($nota->origem), $cinza, null, null];
                                             // Quem emitiu: só existe pra nota manual (a de API não tem um
                                             // usuário por trás, o próprio selo de origem já diz que foi
                                             // automático). Primeiro nome só, pra não estourar o selo.
@@ -133,7 +142,13 @@
                                                 $rotuloOrigem .= ' · '.explode(' ', $nota->autora->name)[0];
                                             }
                                         @endphp
-                                        <span class="mt-1 inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium {{ $corOrigem }}">{{ $rotuloOrigem }}</span>
+                                        <span class="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full border py-0.5 pr-2 text-[11px] font-medium {{ $iconeOrigem ? 'pl-1' : 'pl-2' }} {{ $corOrigem }}" @if($estiloOrigem) style="{{ $estiloOrigem }}" @endif>
+                                            @if($iconeOrigem)
+                                                {{-- O nome já está no selo: o ícone é enfeite para o leitor de tela. --}}
+                                                <img src="{{ $iconeOrigem }}" alt="" width="16" height="16" class="h-4 w-4 shrink-0 object-contain">
+                                            @endif
+                                            {{ $rotuloOrigem }}
+                                        </span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 font-semibold text-gray-800">R$ {{ number_format($nota->valor, 2, ',', '.') }}</td>
                                     <td class="px-6 py-4">

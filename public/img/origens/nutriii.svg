@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs><linearGradient id="nutriii-logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a59f6"/><stop offset="1" stop-color="#5d1cb6"/></linearGradient></defs>
+  <rect width="512" height="512" rx="115" fill="url(#nutriii-logo-bg)"/>
+  <path fill="#ffffff" d="M216.2 431L156.6 431L156.6 214L212.3 214L212.3 240.2Q219.8 226.3 233.7 218.3L233.7 218.3Q250.4 209.2 273.1 209.2L273.1 209.2Q297.7 209.2 316.2 219.5Q334.7 229.9 345 248.3Q355.4 266.8 355.4 291.5L355.4 291.5L355.4 431L295.8 431L295.8 304.2Q295.8 291.5 290.8 282.3Q285.8 273.2 276.9 268Q267.9 262.9 256 262.9L256 262.9Q244.5 262.9 235.3 268Q226.2 273.2 221.2 282.3Q216.2 291.5 216.2 304.2L216.2 304.2L216.2 431"/>
+  <circle cx="154.6" cy="140.1" r="37.3" fill="#ffffff"/>
+  <circle cx="256" cy="118.3" r="37.3" fill="#ffffff"/>
+  <circle cx="357.4" cy="140.1" r="37.3" fill="#ffffff"/>
+</svg>

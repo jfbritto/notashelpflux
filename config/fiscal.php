@@ -54,6 +54,7 @@ return [
         'helpdiet' => 'HelpDiet',
         'hotelemdia' => 'Hotel em Dia',
         'helpcheck' => 'HelpCheck',
+        'nutriii' => 'Nutriii',
     ],
 
     /*

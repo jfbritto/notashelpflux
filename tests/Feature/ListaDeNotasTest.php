@@ -190,6 +190,31 @@ class ListaDeNotasTest extends TestCase
             ->assertDontSee('Paciente Manual');
     }
 
+    /**
+     * Cada SaaS aparece com o próprio ícone, e o arquivo existe: um SaaS novo
+     * em config/fiscal.php sem ícone em public/img/origens quebra aqui.
+     */
+    public function test_cada_saas_aparece_com_o_proprio_icone(): void
+    {
+        $saas = array_diff(array_keys(config('fiscal.origens')), ['manual']);
+        foreach ($saas as $i => $origem) {
+            Nota::factory()->create(['origem' => $origem, 'perfil' => 'software', 'referencia_externa' => 'ref-'.$i]);
+        }
+        Nota::factory()->create(['origem' => 'manual', 'tomador_nome' => 'Paciente Manual']);
+
+        $html = $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->get(route('notas.index'))
+            ->assertOk()
+            ->assertSee('API · Nutriii')
+            ->getContent();
+
+        preg_match_all('#/img/origens/([a-z]+)\.(svg|png)"#', $html, $icones, PREG_SET_ORDER);
+        $this->assertEqualsCanonicalizing(array_values($saas), array_column($icones, 1));
+        foreach ($icones as [, $origem, $extensao]) {
+            $this->assertFileExists(public_path("img/origens/{$origem}.{$extensao}"));
+        }
+    }
+
     /** Repetir só vale para nota manual: as dos SaaS vêm da cobrança deles. */
     public function test_nota_de_saas_nao_e_repetivel(): void
     {
