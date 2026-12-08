@@ -39,7 +39,26 @@ class NotaController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('notas.index', ['notas' => $notas, 'perfis' => $perfis]);
+        return view('notas.index', [
+            'notas' => $notas,
+            'perfis' => $perfis,
+            'notasDoMes' => $request->user()->ehAdmin() ? $this->notasDoMes() : null,
+            'limiteDoMes' => config('fiscal.notaas.limite_mensal') ?: null,
+        ]);
+    }
+
+    /**
+     * Quantas notas a Notaas recebeu neste mês, de todas as origens: é o que
+     * gasta o plano dela. Conta a que tem id do emissor, inclusive a que ele
+     * recusou depois, porque não sabemos se a recusa devolve o crédito; errar
+     * para mais avisa antes. O mês é o de Brasília, e não o do relógio do
+     * servidor (UTC), que vira o mês às 21h do último dia.
+     */
+    private function notasDoMes(): int
+    {
+        return Nota::whereNotNull('notaas_invoice_id')
+            ->where('created_at', '>=', now('America/Sao_Paulo')->startOfMonth()->utc())
+            ->count();
     }
 
     /**

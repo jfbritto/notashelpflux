@@ -73,6 +73,26 @@
                 @if(request()->hasAny(['perfil', 'origem']))
                     <a href="{{ route('notas.index') }}" class="text-xs text-gray-500 hover:text-gray-700">Limpar filtros</a>
                 @endif
+
+                {{-- Só para o admin: o plano da Notaas é por mês e todas as
+                     origens somam (NotaController::notasDoMes). Fica âmbar a
+                     partir de 80% do limite e vermelho ao chegar nele. --}}
+                @if($notasDoMes !== null)
+                    @php
+                        $noLimite = $limiteDoMes && $notasDoMes >= $limiteDoMes;
+                        $corDoMes = match (true) {
+                            $noLimite => 'border-red-200 bg-red-50 text-red-800',
+                            $limiteDoMes && $notasDoMes >= $limiteDoMes * 0.8 => 'border-amber-200 bg-amber-50 text-amber-800',
+                            default => 'border-gray-200 bg-white text-gray-600',
+                        };
+                    @endphp
+                    <span class="ml-auto rounded-full border px-3 py-1 text-xs {{ $corDoMes }}" data-contador-do-mes>
+                        Notaas neste mês: <strong>{{ $notasDoMes }}</strong>@if($limiteDoMes) de {{ $limiteDoMes }}@endif
+                        @if($noLimite)
+                            · limite do plano atingido, confira no painel da Notaas antes de emitir
+                        @endif
+                    </span>
+                @endif
             </form>
 
             <div class="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-emerald-900/5">

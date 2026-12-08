@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Nota;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class ListaDeNotasTest extends TestCase
@@ -222,5 +223,62 @@ class ListaDeNotasTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('notas.index'))
             ->assertDontSee('Buscar PDF');
+    }
+
+    // ------------------------------------------------- contador do mês
+
+    private function contador(User $usuario): ?string
+    {
+        $html = $this->actingAs($usuario)->get(route('notas.index'))->assertOk()->getContent();
+
+        return preg_match('/<span[^>]*data-contador-do-mes[^>]*>(.*?)<\/span>/s', $html, $m)
+            ? trim(preg_replace('/\s+/', ' ', strip_tags($m[1])))
+            : null;
+    }
+
+    /**
+     * O plano da Notaas é por mês e as origens somam. Conta o que foi à
+     * Notaas neste mês de Brasília; a nota sem id do emissor não gastou nada.
+     */
+    public function test_o_admin_ve_quantas_notas_a_notaas_recebeu_no_mes(): void
+    {
+        $this->travelTo(Carbon::create(2026, 12, 15, 13, 0, 0, 'UTC'));
+
+        Nota::factory()->count(2)->create(['notaas_invoice_id' => fn () => 'inv-'.uniqid()]);
+        Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'f-1', 'notaas_invoice_id' => 'inv-api']);
+        Nota::factory()->create(['notaas_invoice_id' => null]);
+        // 30/11 às 22h em Brasília já é 01/12 em UTC, e é do mês passado.
+        Nota::factory()->create([
+            'notaas_invoice_id' => 'inv-velha',
+            'created_at' => Carbon::create(2026, 12, 1, 1, 0, 0, 'UTC'),
+        ]);
+
+        $this->assertSame('Notaas neste mês: 3 de 20', $this->contador(User::factory()->create(['papel' => 'admin'])));
+    }
+
+    public function test_a_emissora_nao_ve_o_contador(): void
+    {
+        Nota::factory()->create(['notaas_invoice_id' => 'inv-1']);
+
+        $this->assertNull($this->contador(User::factory()->create()));
+    }
+
+    public function test_no_limite_do_plano_o_contador_avisa(): void
+    {
+        config(['fiscal.notaas.limite_mensal' => 2]);
+        Nota::factory()->count(2)->create(['notaas_invoice_id' => fn () => 'inv-'.uniqid()]);
+
+        $this->assertStringContainsString(
+            'limite do plano atingido',
+            $this->contador(User::factory()->create(['papel' => 'admin'])),
+        );
+    }
+
+    public function test_sem_limite_configurado_mostra_so_a_contagem(): void
+    {
+        config(['fiscal.notaas.limite_mensal' => 0]);
+        Nota::factory()->create(['notaas_invoice_id' => 'inv-1']);
+
+        $this->assertSame('Notaas neste mês: 1', $this->contador(User::factory()->create(['papel' => 'admin'])));
     }
 }
