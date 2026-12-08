@@ -24,6 +24,7 @@
             'treinaedu' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
             'helpdiet' => 'bg-sky-50 text-sky-700 border-sky-200',
             'hotelemdia' => 'bg-violet-50 text-violet-700 border-violet-200',
+            'helpcheck' => 'bg-orange-50 text-orange-700 border-orange-200',
         ];
         $origens = collect(config('fiscal.origens'))->mapWithKeys(fn ($rotulo, $chave) => [$chave => [
             $chave === 'manual' ? $rotulo : 'API · '.$rotulo,

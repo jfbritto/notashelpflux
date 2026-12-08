@@ -212,6 +212,16 @@ class EmissaoManualTest extends TestCase
             ->assertSessionHasErrors('valor');
     }
 
+    /** Acima do teto da coluna era erro de banco, e a tela caía no erro 500. */
+    public function test_valor_acima_do_teto_da_coluna_e_recusado(): void
+    {
+        $this->actingAs($this->emissora)
+            ->post(route('notas.store'), $this->formulario(['valor' => '100.000.000,00']))
+            ->assertSessionHasErrors('valor');
+
+        $this->assertSame(0, Nota::count());
+    }
+
     /** Documento inválido derruba a emissão lá na frente, na prefeitura. */
     public function test_documento_invalido_e_recusado(): void
     {
