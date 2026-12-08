@@ -15,9 +15,12 @@ return [
         'api_key' => env('NOTAAS_API_KEY'),
         'base_url' => env('NOTAAS_BASE_URL', 'https://platform.notaas.com.br/api/v1'),
         // Segredo do webhook (HMAC-SHA256 do corpo, header X-Notaas-Signature).
-        // Vazio dispensa a verificação, que é o estado do primeiro dia, antes
-        // de cadastrar o endpoint no painel deles.
+        // Obrigatório: vazio, o webhook recusa todo evento (desde 08/12/2026).
         'webhook_secret' => env('NOTAAS_WEBHOOK_SECRET'),
+        // Notas por mês do plano contratado, para o contador do admin na
+        // lista. O gratuito é de 20 (29/11/2026), e todas as origens somam.
+        // Zero mostra só a contagem, sem limite.
+        'limite_mensal' => (int) env('NOTAAS_LIMITE_MENSAL', 20),
     ],
 
     /*

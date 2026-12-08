@@ -204,7 +204,9 @@ A senha aparece uma vez só, na saída do comando.
 
 4. Conferir o limite do plano da Notaas. O gratuito é de 20 notas por mês
    (corrigido pelo João em 29/11/2026; antes estava 50), e a partir daqui as
-   origens somam.
+   origens somam. O admin vê na lista quantas foram no mês, contra
+   `NOTAAS_LIMITE_MENSAL` (padrão 20; mudar no `.env` se o plano mudar, ou 0
+   para mostrar só a contagem).
 
 ## Ligar um SaaS à API
 
