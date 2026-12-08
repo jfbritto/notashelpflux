@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="hc-logo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B82FF"/>
+      <stop offset="1" stop-color="#1A45D6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="url(#hc-logo-bg)"/>
+  <path d="M401.7 247 A148 148 0 1 1 295.7 114" fill="none" stroke="#fff" stroke-width="54" stroke-linecap="round"/>
+  <path d="M187 267 L238 318 L398 120" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

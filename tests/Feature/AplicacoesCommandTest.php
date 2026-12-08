@@ -70,6 +70,16 @@ class AplicacoesCommandTest extends TestCase
         $this->assertSame('HelpCheck', config('fiscal.origens.helpcheck'));
     }
 
+    /** O Nutriii (08/12/2026) cobra assinatura de software, como os outros SaaS. */
+    public function test_nutriii_e_uma_origem_de_software(): void
+    {
+        [$codigo] = $this->criar('Nutriii', 'nutriii', 'software', 'https://nutriii.com.br/webhooks/notas');
+
+        $this->assertSame(0, $codigo);
+        $this->assertSame('nutriii', Aplicacao::sole()->origem);
+        $this->assertSame('Nutriii', config('fiscal.origens.nutriii'));
+    }
+
     /** `manual` é a tela; uma aplicação com ela misturaria as notas da emissora com as da API. */
     public function test_origem_manual_ou_desconhecida_e_recusada(): void
     {
