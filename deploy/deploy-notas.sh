@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
-# O deploy de cada merge. Vive em /home/deploy/deploy-notas.sh na VPS e é
-# chamado pelo GitHub Actions (ou à mão: su - deploy -c '/home/deploy/deploy-notas.sh').
+# O deploy de cada merge. Desde 08/12/2026 o deploy/deploy-manual.sh manda
+# ESTE arquivo, do repositório, para rodar no servidor como deploy:
+# a cópia em /home/deploy/deploy-notas.sh fica para o GitHub Actions, quando
+# ele voltar a rodar.
 #
 # Instalação/atualização na VPS:
 #   curl -fsSL https://raw.githubusercontent.com/jfbritto/notashelpflux/main/deploy/deploy-notas.sh -o /home/deploy/deploy-notas.sh
@@ -14,12 +16,21 @@ echo ">> Atualizando o codigo..."
 git fetch origin main
 git reset --hard origin/main
 
-echo ">> Dependencias..."
+echo ">> Dependencias PHP..."
 composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
+
+# A migração logo depois do composer, e não depois do build do Vite: entre o
+# git reset e o migrate o código novo roda sobre o banco antigo, e uma coluna
+# nova que ele já usa derrubaria a emissão nesse meio tempo (revisão de
+# 08/12/2026). Por isso toda migração precisa servir também ao código
+# anterior.
+echo ">> Migracoes..."
+php artisan migrate --force
+
+echo ">> Assets..."
 npm ci && npm run build
 
-echo ">> Migracoes e caches..."
-php artisan migrate --force
+echo ">> Caches..."
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache

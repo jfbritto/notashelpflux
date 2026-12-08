@@ -2,12 +2,23 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Nota extends Model
 {
     use HasFactory;
+
+    /**
+     * Por quanto tempo uma nota sem resposta do emissor ainda é reenviada com
+     * a mesma chave. A Notaas não diz por quanto tempo guarda a
+     * Idempotency-Key (documentação conferida em 08/12/2026); depois de um
+     * dia, reenviar já não tem a garantia de não duplicar, e a nota fica para
+     * alguém conferir no painel.
+     */
+    public const HORAS_PARA_REENVIO = 24;
 
     protected $guarded = ['id'];
 
@@ -16,7 +27,55 @@ class Nota extends Model
         return [
             'valor' => 'decimal:2',
             'emitida_em' => 'datetime',
+            // Sem o cast ela chegava como texto, e a reconciliação parava com
+            // TypeError em todo cancelamento ainda não confirmado (achado em
+            // 08/12/2026), deixando o resto da rodada sem rodar.
+            'cancelamento_solicitado_em' => 'datetime',
         ];
+    }
+
+    /**
+     * A Idempotency-Key do envio, criada e gravada no primeiro e repetida em
+     * todos os seguintes.
+     *
+     * Gravada ANTES de a requisição sair: se o processo morrer no meio, o
+     * reenvio ainda usa a mesma chave. O formato é o que a Notaas aceita
+     * (^[A-Za-z0-9_.:-]{8,255}$); o sufixo sorteado evita repetir a chave de
+     * outra nota com o mesmo id (um banco recriado, por exemplo), o que a
+     * Notaas recusaria com 409.
+     */
+    public function chaveDeEnvio(): string
+    {
+        if (blank($this->chave_idempotencia)) {
+            $this->update(['chave_idempotencia' => 'notashelpflux-'.$this->id.'-'.Str::lower(Str::random(16))]);
+        }
+
+        return $this->chave_idempotencia;
+    }
+
+    /**
+     * Ficou sem resposta no envio (rede, tempo esgotado, 5xx) e ainda pode
+     * ser reenviada: tem a chave do primeiro envio e está dentro da janela.
+     */
+    public function aguardaReenvio(): bool
+    {
+        return $this->status === 'processando'
+            && blank($this->notaas_invoice_id)
+            && filled($this->chave_idempotencia)
+            && $this->created_at?->gte(now()->subHours(self::HORAS_PARA_REENVIO));
+    }
+
+    /**
+     * As notas de `aguardaReenvio()`, enviadas antes de `$corte`.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAguardandoReenvio(Builder $query, \DateTimeInterface $corte): void
+    {
+        $query->where('status', 'processando')
+            ->whereNull('notaas_invoice_id')
+            ->whereNotNull('chave_idempotencia')
+            ->whereBetween('created_at', [now()->subHours(self::HORAS_PARA_REENVIO), $corte]);
     }
 
     /**

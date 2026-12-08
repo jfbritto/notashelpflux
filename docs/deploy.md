@@ -1,8 +1,21 @@
 # Subir para produção
 
 `notas.helpflux.com.br` roda na mesma VPS dos outros sistemas, como subdomínio
-da HelpFlux. O deploy é o mesmo padrão do TreinaEdu: GitHub Actions roda os
-testes e, passando, executa um script por SSH como usuário `deploy`.
+da HelpFlux. O deploy executa um script por SSH como usuário `deploy`
+(`/home/deploy/deploy-notas.sh`, cópia de [deploy/deploy-notas.sh](../deploy/deploy-notas.sh)).
+
+**Desde 08/12/2026 o deploy é manual, do Mac.** O GitHub Actions está sem
+créditos, como nos outros projetos, e o workflow só roda à mão. Depois de
+cada merge, na `main` atualizada:
+
+```bash
+bash deploy/deploy-manual.sh               # suíte, deploy e conferência
+bash deploy/deploy-manual.sh --sem-testes  # se a suíte acabou de rodar
+```
+
+O script confere que a `main` local é a `origin/main`, roda a suíte no MySQL
+do Mac, chama o script do servidor como `deploy` e confere o commit, o `/up`
+e os erros do dia no log.
 
 **Webhook da Notaas (desde 13/10/2026).** A conta da Notaas tem dois endpoints
 ativos: o antigo do TreinaEdu, que fecha as notas emitidas lá antes da virada,
@@ -139,7 +152,10 @@ Sem reload do php-fpm: o opcache revalida sozinho (mesmo comportamento do
 deploy do TreinaEdu) e isso evita dar sudoers ao script. Sem supervisor: quem
 esvazia a fila do retorno é o próprio agendador (`routes/console.php`).
 
-## GitHub Actions (deploy automático)
+## GitHub Actions (parado desde 08/12/2026)
+
+Quando houver créditos, voltar o gatilho do workflow para `push` na `main`.
+O resto continua valendo:
 
 O workflow espera os secrets `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` e
 `SSH_PORT` no repositório `notashelpflux`. Gerar um par NOVO na VPS, dedicado

@@ -113,20 +113,6 @@ class NotaasWebhookTest extends TestCase
         $this->assertSame('erro', $nota->fresh()->status);
     }
 
-    public function test_a_nota_tambem_e_achada_pela_referencia(): void
-    {
-        config(['fiscal.notaas.webhook_secret' => null]);
-        $nota = Nota::factory()->create([
-            'origem' => 'treinaedu', 'referencia_externa' => 'inv-9', 'notaas_invoice_id' => null,
-        ]);
-
-        $this->enviar(['event' => 'nfse.issued', 'data' => [
-            'referencia' => 'inv-9', 'status' => 'issued', 'chNFSe' => '123',
-        ]])->assertOk();
-
-        $this->assertSame('emitida', $nota->fresh()->status);
-    }
-
     /** Nota que não conhecemos não pode fazer o emissor reenfileirar para sempre. */
     public function test_nota_desconhecida_responde_ok(): void
     {

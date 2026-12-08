@@ -22,6 +22,7 @@ class VerificarNota
     public function __construct(
         private Emissor $emissor,
         private FecharNota $fecharNota,
+        private ReenviarNota $reenviarNota,
     ) {}
 
     /** @return array{ok: bool, mensagem: string} */
@@ -39,7 +40,23 @@ class VerificarNota
 
         Cache::put($chave, true, self::JANELA_SEGUNDOS);
 
+        // Sem resposta no envio: não há id para consultar. Reenvia com a
+        // mesma chave, como a reconciliação faria, e a Notaas devolve a nota
+        // que já recebeu em vez de emitir outra.
+        if ($nota->aguardaReenvio()) {
+            if (! $this->reenviarNota->reenviar($nota)) {
+                return ['ok' => false, 'mensagem' => 'O envio desta nota está em andamento. Tente de novo em instantes.'];
+            }
+
+            return match (true) {
+                $nota->status === 'erro' => ['ok' => false, 'mensagem' => 'O emissor recusou a nota: '.$nota->erro],
+                filled($nota->notaas_invoice_id) => ['ok' => true, 'mensagem' => 'O emissor recebeu a nota. Ela aparece como emitida assim que a prefeitura autorizar.'],
+                default => ['ok' => false, 'mensagem' => 'O emissor ainda não respondeu. A plataforma tenta de novo sozinha a cada 5 minutos, sem duplicar.'],
+            };
+        }
+
         $retorno = $this->emissor->consultar($nota->notaas_invoice_id);
+        $cancelamentoPendente = $nota->status === 'emitida' && $nota->cancelamento_solicitado_em !== null;
 
         // "Buscar PDF": a nota já está autorizada, só os links faltam.
         if ($this->semDocumento($nota)) {
@@ -49,6 +66,10 @@ class VerificarNota
         }
 
         $mudou = $this->fecharNota->aplicar($nota, $retorno);
+
+        if ($cancelamentoPendente && $nota->cancelamento_solicitado_em === null && filled($nota->cancelamento_recusado)) {
+            return ['ok' => false, 'mensagem' => 'O emissor recusou o cancelamento: '.$nota->cancelamento_recusado.' A nota continua emitida.'];
+        }
 
         if (! $mudou) {
             return ['ok' => true, 'mensagem' => 'Ainda sem confirmação do emissor. Tente de novo em instantes.'];
@@ -67,7 +88,7 @@ class VerificarNota
     private function pendente(Nota $nota): bool
     {
         if (blank($nota->notaas_invoice_id)) {
-            return false;
+            return $nota->aguardaReenvio();
         }
 
         return $nota->status === 'processando'

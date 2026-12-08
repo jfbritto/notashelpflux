@@ -54,7 +54,7 @@ class CancelarNota
 
         if ($situacao === 'cancelada') {
             $this->fecharNota->aplicar($nota, ['status' => 'cancelada']);
-            $nota->update(['motivo_cancelamento' => $motivo]);
+            $nota->update(['motivo_cancelamento' => $motivo, 'cancelamento_recusado' => null]);
 
             return ['ok' => true, 'mensagem' => 'Nota cancelada no emissor.'];
         }
@@ -63,7 +63,12 @@ class CancelarNota
             // O caso normal: o pedido foi aceito, o desfecho vem depois. A
             // nota permanece 'emitida' (o documento ainda vale), e é este
             // carimbo que a reconciliação usa para ir atrás do desfecho.
-            $nota->update(['motivo_cancelamento' => $motivo, 'cancelamento_solicitado_em' => now()]);
+            // A recusa de um pedido anterior sai junto: este é outro pedido.
+            $nota->update([
+                'motivo_cancelamento' => $motivo,
+                'cancelamento_solicitado_em' => now(),
+                'cancelamento_recusado' => null,
+            ]);
 
             return [
                 'ok' => true,
@@ -80,7 +85,7 @@ class CancelarNota
 
         if (($consulta['status'] ?? null) === 'cancelada') {
             $this->fecharNota->aplicar($nota, $consulta);
-            $nota->update(['motivo_cancelamento' => $motivo]);
+            $nota->update(['motivo_cancelamento' => $motivo, 'cancelamento_recusado' => null]);
 
             return ['ok' => true, 'mensagem' => 'A nota já constava cancelada no emissor. Situação sincronizada.'];
         }

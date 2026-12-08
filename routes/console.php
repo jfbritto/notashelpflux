@@ -12,7 +12,14 @@ use Illuminate\Support\Facades\Schedule;
 // Com o webhook daqui confirmado em produção e o endpoint antigo do TreinaEdu
 // apagado na Notaas, isto pode relaxar para hourly com a janela padrão de 30
 // minutos.
-Schedule::command('notas:reconciliar --minutos=2')->everyFiveMinutes();
+//
+// Uma rodada por vez: com a Notaas fora do ar, cada consulta ou reenvio
+// espera 30 s, e dez notas já passam dos 5 minutos. Sem a trava, a rodada
+// seguinte reenviaria as mesmas notas junto com a anterior. Trava de 10 min,
+// e não as 24 h padrão, para um processo morto não parar a reconciliação.
+Schedule::command('notas:reconciliar --minutos=2')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);
 
 // O retorno aos SaaS (EnviarRetorno) é um job com três tentativas e espera
 // crescente. As tentativas só existem numa fila de verdade: com

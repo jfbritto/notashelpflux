@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Nota;
 use App\Services\Emissor\Emissor;
 use App\Services\FecharNota;
+use App\Services\ReenviarNota;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +23,14 @@ use Illuminate\Support\Facades\Log;
  * primeiro ainda não fechou arrisca duplicar o efeito colateral (nota
  * duplicada, ou um segundo pedido de cancelamento sobre o mesmo).
  *
+ * A exceção é a nota que ficou SEM RESPOSTA no envio (rede caiu, tempo
+ * esgotado, 5xx), e por isso sem o id do emissor: não há o que consultar.
+ * Ela é reenviada com a MESMA Idempotency-Key do primeiro envio, e a Notaas
+ * devolve a nota que já recebeu em vez de emitir outra (documentação
+ * conferida em 08/12/2026). Só a que saiu com chave e há menos de um dia
+ * (Nota::HORAS_PARA_REENVIO); a anterior à chave fica para alguém conferir
+ * no painel, que reenviá-la poderia duplicar.
+ *
  *   php artisan notas:reconciliar               parado há mais de 30 min
  *   php artisan notas:reconciliar --minutos=0   tudo que está pendente
  *   php artisan notas:reconciliar --dry         mostra o que faria
@@ -34,7 +43,7 @@ class ReconciliarNotasCommand extends Command
 
     protected $description = 'Consulta no emissor as notas com emissão ou cancelamento pendente e fecha as que já saíram';
 
-    public function handle(Emissor $emissor, FecharNota $fecharNota): int
+    public function handle(Emissor $emissor, FecharNota $fecharNota, ReenviarNota $reenviarNota): int
     {
         $minutos = (int) $this->option('minutos');
         $corte = now()->subMinutes($minutos);
@@ -63,13 +72,49 @@ class ReconciliarNotasCommand extends Command
             ->whereBetween('emitida_em', [now()->subDay(), $corte])
             ->get();
 
-        if ($emissaoPendente->isEmpty() && $cancelamentoPendente->isEmpty() && $semDocumento->isEmpty()) {
+        $semResposta = Nota::aguardandoReenvio($corte)->get();
+
+        // Passou da janela de reenvio sem resposta nenhuma: daqui em diante
+        // ninguém mais a reenvia, e o SaaS fica sem retorno. Fica em erro no
+        // log uma vez, na rodada em que ela cruza a janela (a lista também
+        // avisa), para alguém conferir no painel da Notaas.
+        $limite = now()->subHours(Nota::HORAS_PARA_REENVIO);
+        Nota::where('status', 'processando')
+            ->whereNull('notaas_invoice_id')
+            ->whereBetween('created_at', [$limite->copy()->subMinutes(5), $limite])
+            ->each(fn (Nota $nota) => Log::error('Nota sem resposta do emissor há um dia, sem mais reenvio: conferir no painel da Notaas', [
+                'nota' => $nota->id,
+                'origem' => $nota->origem,
+                'referencia' => $nota->referencia_externa,
+            ]));
+
+        if ($emissaoPendente->isEmpty() && $cancelamentoPendente->isEmpty() && $semDocumento->isEmpty() && $semResposta->isEmpty()) {
             $this->info('Nada pendente.');
 
             return self::SUCCESS;
         }
 
-        $fechadas = $comErro = $confirmadas = 0;
+        $fechadas = $comErro = $confirmadas = $recusados = $reenviadas = 0;
+
+        foreach ($semResposta as $nota) {
+            if ($this->option('dry')) {
+                $this->line("  nota {$nota->id}: reenviaria com a mesma chave ({$nota->chave_idempotencia})");
+
+                continue;
+            }
+
+            if (! $reenviarNota->reenviar($nota)) {
+                continue;
+            }
+
+            if ($nota->status === 'erro') {
+                $comErro++;
+                $this->error("  nota {$nota->id}: recusada no reenvio - {$nota->erro}");
+            } elseif (filled($nota->notaas_invoice_id)) {
+                $reenviadas++;
+                $this->line("  nota {$nota->id}: reenviada, o emissor a recebeu ({$nota->notaas_invoice_id})");
+            }
+        }
 
         foreach ($emissaoPendente as $nota) {
             if ($this->option('dry')) {
@@ -109,6 +154,16 @@ class ReconciliarNotasCommand extends Command
             $retorno = $emissor->consultar($nota->notaas_invoice_id);
             $situacao = $retorno['status'] ?? 'processando';
 
+            // A prefeitura recusou: a nota volta a "issued" e o pedido acaba.
+            // Sem isto, ela ficava "aguardando confirmação" para sempre.
+            if (($retorno['cancelamento'] ?? null) === 'recusado') {
+                $fecharNota->aplicar($nota, $retorno);
+                $recusados++;
+                $this->error("  nota {$nota->id}: cancelamento recusado - {$nota->refresh()->cancelamento_recusado}");
+
+                continue;
+            }
+
             if ($situacao !== 'cancelada') {
                 $this->avisarSeMuitoTempo($nota, $nota->cancelamento_solicitado_em, 'cancelamento');
 
@@ -136,8 +191,9 @@ class ReconciliarNotasCommand extends Command
         }
 
         $this->info(
-            "{$emissaoPendente->count()} emissão(ões) conferida(s): {$fechadas} fechada(s), {$comErro} com erro. "
-            ."{$cancelamentoPendente->count()} cancelamento(s) conferido(s): {$confirmadas} confirmado(s). "
+            "{$semResposta->count()} sem resposta no envio: {$reenviadas} reenviada(s). "
+            ."{$emissaoPendente->count()} emissão(ões) conferida(s): {$fechadas} fechada(s), {$comErro} com erro. "
+            ."{$cancelamentoPendente->count()} cancelamento(s) conferido(s): {$confirmadas} confirmado(s), {$recusados} recusado(s). "
             ."{$semDocumento->count()} sem documento: {$anexadas} anexada(s)."
         );
 

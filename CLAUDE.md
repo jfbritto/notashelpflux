@@ -25,9 +25,19 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
 - **A `aliquota` do perfil é o ISS (2,01%).** Os 6,00% do Simples Nacional são
   outro número e não entram no payload. Não trocar um pelo outro.
 - **Toda mudança de estado passa por [FecharNota](app/Services/FecharNota.php)**:
-  ela trava a linha, nunca devolve nota fechada a `processando` e dispara o
-  retorno ao SaaS. Para anexar PDF e XML sem mexer na situação, use
-  `FecharNota::anexarDocumentos`.
+  ela trava a linha, só deixa o estado andar pelos caminhos de `DESTINOS`
+  (nada volta a `processando`, emitida só vai a cancelada, cancelada é
+  final) e dispara o retorno ao SaaS. Para anexar PDF e XML sem mexer na
+  situação, use `FecharNota::anexarDocumentos`.
+- **Reenviar só com a mesma chave e o mesmo corpo.** Todo envio leva a
+  `Idempotency-Key` de `Nota::chaveDeEnvio()` e o JSON guardado em
+  `corpo_enviado`, os dois gravados antes da requisição. A reconciliação e o
+  "Verificar agora" reenviam a nota que ficou sem resposta pelo
+  [ReenviarNota](app/Services/ReenviarNota.php), com a trava da nota, e só a
+  que tem chave e menos de `Nota::HORAS_PARA_REENVIO`. Falha que não seja
+  recusa da própria nota (5xx, 401, 403, 409, 429, rede) deixa a nota em
+  processando. Nunca reenviar sem chave nem emitir de novo uma nota que já
+  tem `notaas_invoice_id`.
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes.
@@ -50,6 +60,16 @@ https://docs.notaas.com.br/endpoints antes de ir para o payload
   da nota emitida sem documento no primeiro dia, e a lista tem "Buscar PDF".
 - O número da nota é a chave de acesso, e um dos campos dela vem com prefixo
   `NFS`.
+- A `referencia` não desduplica: reenviar o `POST /emitir` sem a mesma
+  `Idempotency-Key` emite outra nota. Com a mesma chave e o mesmo corpo vem
+  202 com `idempotentReplay: true` e o invoiceId original; com corpo
+  diferente, 409. Não há busca por referência, e os eventos do webhook não a
+  trazem.
+- O cancelamento recusado chega como `nfse.error` de uma nota emitida, e a
+  consulta mostra `status: issued` com `cancelOutcome: rejected`. Não é erro
+  da nota: vai para `cancelamento_recusado`. Logo depois do pedido o status
+  é `cancelling`.
+- O webhook tenta cinco vezes (até 2 h depois) e não garante a ordem.
 
 ## Mapa
 
@@ -72,6 +92,8 @@ no SQLite.
 ```bash
 docker compose up -d mysql app
 docker compose exec -T app php artisan test                 # PHPUnit
+# Sem Docker: MySQL do Mac (banco notas_testing, usuário notas/secret)
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_USERNAME=notas DB_PASSWORD=secret php artisan test
 docker compose exec -T app php artisan test --filter=Nome   # um arquivo ou caso
 docker compose exec -T app ./vendor/bin/pint --dirty        # estilo
 npm run build && npx playwright test                        # E2E (no host, banco notas_e2e)
@@ -84,8 +106,10 @@ encontram.
 ## Como trabalhar aqui
 
 - Ajuste pequeno ou médio vai direto: branch, testes da área, suíte inteira e
-  E2E antes do PR. O merge é sempre do João. O deploy roda sozinho no push
-  para `main` (testes e depois SSH); acompanhe com `gh run watch`.
+  E2E antes do PR. O merge é do João, ou do Claude quando ele autorizar. O
+  deploy é manual desde 08/12/2026 (Actions sem créditos): depois do merge,
+  `bash deploy/deploy-manual.sh` na `main` atualizada (suíte, script do
+  servidor e conferência).
 - Produção (`/var/www/notas`, `php8.4`, usuário `deploy`) não é lida daqui.
   Quando precisar de um dado, passe ao João um comando que só lê e não
   imprime segredo nem dado do cliente.

@@ -15,8 +15,12 @@ use Illuminate\Support\Facades\Log;
  * Três coisas que este controller precisa acertar, e que custaram caro para
  * descobrir no TreinaEdu:
  *
- *   1. A nota é achada pelo ID DO EMISSOR, guardado na emissão. A referência
- *      serve de plano B, e nota manual não tem nenhuma.
+ *   1. A nota é achada pelo ID DO EMISSOR, guardado na emissão, e só por
+ *      ele. Até 08/12/2026 a referência era plano B, mas os eventos da
+ *      Notaas não a trazem (só invoiceId, chNFSe e nNFSe), e duas origens
+ *      podem usar a mesma: o plano B fecharia a nota de outro SaaS. A nota
+ *      que perdeu o id no envio o recupera pelo reenvio com a mesma chave
+ *      (ReconciliarNotasCommand), não por aqui.
  *   2. O corpo é ASSINADO. Sem conferir, qualquer um poderia postar "nota
  *      emitida" e a plataforma acreditaria.
  *   3. `nfse.documents_ready` chega DEPOIS da emissão, e pode chegar duas
@@ -59,9 +63,12 @@ class NotaasWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
+        // A hora do evento vai junto: a Notaas reentrega por até 2 h sem
+        // garantir a ordem, e a recusa de um cancelamento antigo não pode
+        // encerrar o pedido feito depois dela (FecharNota).
         $fecharNota->aplicar($nota, $emissor->doRetorno(
             $dados + ['status' => $dados['status'] ?? $this->statusDoEvento($evento)]
-        ));
+        ) + array_filter(['ocorrido_em' => $request->input('timestamp')]));
 
         return response()->json(['ok' => true]);
     }
@@ -80,17 +87,9 @@ class NotaasWebhookController extends Controller
     /** @param  array<string, mixed>  $dados */
     private function acharNota(array $dados): ?Nota
     {
-        if ($id = $dados['invoiceId'] ?? null) {
-            if ($nota = Nota::where('notaas_invoice_id', $id)->first()) {
-                return $nota;
-            }
-        }
+        $id = $dados['invoiceId'] ?? null;
 
-        if ($ref = $dados['referencia'] ?? ($dados['reference'] ?? null)) {
-            return Nota::where('referencia_externa', $ref)->first();
-        }
-
-        return null;
+        return blank($id) ? null : Nota::where('notaas_invoice_id', $id)->first();
     }
 
     /**

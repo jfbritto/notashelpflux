@@ -47,7 +47,19 @@ class EmitirNota
 
         // O desfecho pode vir na hora (recusa de validação) ou depois, pelo
         // webhook. Os dois passam pelo mesmo FecharNota.
-        $this->fecharNota->aplicar($nota, $this->emissor->enviar($nota));
+        //
+        // Com a trava da nota, a mesma do reenvio (ReenviarNota): um
+        // "Verificar agora" clicado enquanto este envio espera a Notaas não
+        // manda a nota uma segunda vez. A nota acabou de nascer, então a
+        // trava está livre; se não estiver, o envio segue mesmo assim.
+        $trava = ReenviarNota::trava($nota);
+        $trava->get();
+
+        try {
+            $this->fecharNota->aplicar($nota, $this->emissor->enviar($nota));
+        } finally {
+            $trava->release();
+        }
 
         // refresh() e não fresh(): fresh() devolve outra instância e perderia
         // o `wasRecentlyCreated`.
