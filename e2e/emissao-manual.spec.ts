@@ -187,6 +187,29 @@ test.describe('emissão manual', () => {
     await expect(page.locator('#tomador_documento')).toHaveValue('11.222.333/0001-81');
   });
 
+  /**
+   * CNPJ com letras (IN RFB 2.229/2024): a máscara guarda as letras em
+   * maiúsculas e os dois dígitos verificadores só aceitam números.
+   */
+  test('emite para um CNPJ alfanumérico', async ({ page }) => {
+    await page.goto('/notas/nova');
+
+    await page.getByRole('button', { name: 'Desenvolvimento de sistemas' }).click();
+    await page.locator('#tomador_documento').pressSequentially('12abc34501deX35');
+    await expect(page.locator('#tomador_documento')).toHaveValue('12.ABC.345/01DE-35');
+
+    await page.locator('#tomador_nome').fill('Velunora Alfa Ltda');
+    await page.locator('#tomador_cep').fill('29055450');
+    await page.locator('#tomador_cep').blur();
+    await expect(page.locator('#tomador_cidade')).toHaveValue('Vitória');
+    await page.locator('#valor').fill('800.00');
+
+    await page.getByRole('button', { name: 'Emitir nota' }).click();
+
+    await expect(page.getByText(/Nota enviada para emissão/i)).toBeVisible();
+    await expect(page.getByText('12.ABC.345/01DE-35')).toBeVisible();
+  });
+
   /** O clique duplo em "Emitir nota" chegou a emitir duas notas iguais. */
   test('o clique duplo emite uma nota só', async ({ page }) => {
     await page.goto('/notas/nova');

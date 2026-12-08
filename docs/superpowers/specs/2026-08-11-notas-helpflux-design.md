@@ -269,8 +269,9 @@ por campo.
 ```
 
 Obrigatórios: `referencia`, `tomador.tipo` (`pf`/`pj`, e tem de bater com o
-documento), `tomador.documento` (CPF/CNPJ válido, com ou sem máscara),
-`tomador.nome`, `tomador.endereco.cidade`, `tomador.endereco.uf`, `valor`. A
+documento), `tomador.documento` (CPF/CNPJ válido, com ou sem máscara; o
+CNPJ pode ser alfanumérico, IN RFB 2.229/2024), `tomador.nome`,
+`tomador.endereco.cidade`, `tomador.endereco.uf`, `valor`. A
 competência padrão é o mês corrente. O local da prestação é o padrão do perfil
 da aplicação (hoje, sempre o prestador). Qualquer outro campo no corpo
 (`origem`, `perfil`, códigos fiscais, URL) é ignorado. A nota segue o mesmo

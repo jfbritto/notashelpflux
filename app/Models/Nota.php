@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Documento;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -93,18 +94,13 @@ class Nota extends Model
     }
 
     /**
-     * O CPF ou CNPJ do tomador com a máscara, para a tela. A coluna guarda só
-     * os dígitos; o que não tiver 11 nem 14 sai como está.
+     * O CPF ou CNPJ do tomador com a máscara, para a tela. A coluna guarda o
+     * documento sem máscara (Documento::limpar); o que não for CPF nem CNPJ
+     * sai como está.
      */
     public function documentoDoTomador(): string
     {
-        $d = (string) $this->tomador_documento;
-
-        return match (strlen($d)) {
-            11 => preg_replace('/^(\d{3})(\d{3})(\d{3})(\d{2})$/', '$1.$2.$3-$4', $d),
-            14 => preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/', '$1.$2.$3/$4-$5', $d),
-            default => $d,
-        };
+        return Documento::formatar((string) $this->tomador_documento);
     }
 
     /** Nota que não espera mais nada do emissor. */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Documento;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -64,9 +65,11 @@ class ConsultaController extends Controller
      */
     public function cnpj(string $cnpj): JsonResponse
     {
-        $cnpj = preg_replace('/\D/', '', $cnpj);
+        // O alfanumérico passa: se a BrasilAPI ainda não o conhecer, a
+        // resposta é "não achei" e a tela segue para o preenchimento à mão.
+        $cnpj = Documento::limpar($cnpj);
 
-        if (strlen($cnpj) !== 14) {
+        if (! Documento::ehCnpj($cnpj)) {
             return response()->json(null, 204);
         }
 

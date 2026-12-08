@@ -3,6 +3,7 @@
 namespace App\Services\Emissor;
 
 use App\Models\Nota;
+use App\Support\Documento;
 
 /**
  * O corpo da emissão.
@@ -100,7 +101,8 @@ class PayloadDaNota
     /** @return array<string, mixed> */
     private function tomador(Nota $nota): array
     {
-        $documento = preg_replace('/\D/', '', (string) $nota->tomador_documento);
+        // Sem máscara e em maiúsculas, com as letras do CNPJ alfanumérico.
+        $documento = Documento::limpar($nota->tomador_documento);
 
         return array_filter([
             ($nota->tomador_tipo === 'pf' ? 'cpf' : 'cnpj') => $documento,
