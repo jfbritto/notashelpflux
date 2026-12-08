@@ -133,6 +133,20 @@
                                              clicar em Cancelar pareceria não ter feito nada. --}}
                                         @if($nota->status === 'emitida' && $nota->cancelamento_solicitado_em)
                                             <span class="mt-1 block max-w-xs text-xs font-medium text-amber-600">Cancelamento pedido, aguardando confirmação</span>
+                                        @elseif($nota->status === 'emitida' && $nota->cancelamento_recusado)
+                                            {{-- A prefeitura recusou o pedido: a nota vale, e o botão
+                                                 Cancelar volta para quem quiser tentar de novo. --}}
+                                            <span class="mt-1 block max-w-sm text-xs font-medium text-red-600">Cancelamento recusado: {{ $nota->cancelamento_recusado }}</span>
+                                        @endif
+                                        {{-- Em emissão sem o id do emissor: o envio ficou sem resposta.
+                                             Sem este aviso ela parece uma nota normal esperando a
+                                             prefeitura, e ninguém confere nada. --}}
+                                        @if($nota->status === 'processando' && ! $nota->notaas_invoice_id)
+                                            <p class="mt-1 max-w-sm text-xs text-amber-700">
+                                                {{ $nota->aguardaReenvio()
+                                                    ? 'O emissor não confirmou o recebimento. A plataforma tenta de novo sozinha, sem duplicar.'
+                                                    : 'O emissor não confirmou o recebimento. Confira no painel da Notaas antes de emitir de novo.' }}
+                                            </p>
                                         @endif
                                         @if($nota->status === 'erro')
                                             <p class="mt-1 max-w-sm text-xs text-gray-500">{{ $nota->erro }}</p>

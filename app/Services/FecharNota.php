@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Nota;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Aplica na nota um desfecho vindo do emissor.
@@ -18,9 +20,14 @@ use Illuminate\Support\Facades\DB;
  *   1. Os LINKS dos documentos são aplicados sempre. Eles chegam depois da
  *      emissão, em evento próprio, e às vezes duas vezes (XML antes do PDF).
  *      Anexar link não é mudar de estado.
- *   2. O ESTADO só avança. Nota fechada não volta para processando, e quem
- *      aplica um estado que já era o atual não gera transição, então não
- *      dispara aviso nenhum.
+ *   2. O ESTADO só avança, pelos caminhos de DESTINOS. Nota fechada não volta
+ *      para processando, emitida só vai para cancelada, e cancelada não sai
+ *      mais de lá. Quem aplica um estado que já era o atual, ou um que não
+ *      pode, não gera transição, então não dispara aviso nenhum. O caso que
+ *      pediu a regra (08/12/2026): a Notaas avisa a recusa de um
+ *      cancelamento com `nfse.error`, e até aqui ele transformava uma NFS-e
+ *      válida em "Não emitida" e mandava `nota.erro` ao SaaS. Agora a recusa
+ *      só limpa o pedido e guarda o motivo (`cancelamento_recusado`).
  *   3. O RETORNO ao SaaS sai daqui (AvisarAplicacao), e só quando algo mudou:
  *      `nota.emitida`, `nota.erro` ou `nota.cancelada` na transição de
  *      estado, `nota.documentos` quando chega link novo sem transição. Por
@@ -35,6 +42,23 @@ class FecharNota
         'emitida' => 'nota.emitida',
         'erro' => 'nota.erro',
         'cancelada' => 'nota.cancelada',
+    ];
+
+    /**
+     * Para onde cada estado pode ir.
+     *
+     * Erro ainda pode virar documento: se o emissor disser depois que a nota
+     * saiu, ela existe, e escondê-la seria pior que o aviso a mais. Emitida
+     * só sai para cancelada: o `nfse.error` que chega para uma nota emitida
+     * é a recusa de um cancelamento, nunca um erro da nota. E cancelada é
+     * final: um `nfse.issued` reentregue depois do cancelamento (a Notaas
+     * tenta cinco vezes, sem garantir a ordem) não a ressuscita.
+     */
+    private const DESTINOS = [
+        'processando' => ['emitida', 'erro', 'cancelada'],
+        'erro' => ['emitida', 'cancelada'],
+        'emitida' => ['cancelada'],
+        'cancelada' => [],
     ];
 
     public function __construct(private AvisarAplicacao $avisarAplicacao) {}
@@ -56,18 +80,31 @@ class FecharNota
             $atual = Nota::whereKey($nota->getKey())->lockForUpdate()->firstOrFail();
             $documentosAntes = [$atual->pdf_url, $atual->xml_url];
 
+            // Os links entram sempre (regra 1).
             $mudancas = array_filter([
-                'numero' => $retorno['numero'] ?? null,
-                'chave_acesso' => $retorno['chave_acesso'] ?? null,
                 'pdf_url' => $retorno['pdf_url'] ?? null,
                 'xml_url' => $retorno['xml_url'] ?? null,
-                'erro' => $retorno['erro'] ?? null,
             ], fn ($v) => $v !== null);
+
+            $recusouCancelamento = $this->recusouCancelamento($atual, $situacao, $retorno);
 
             // "processando" não fecha nada: pode ser o eco de uma consulta feita
             // enquanto o emissor ainda pensa. Os documentos que vierem junto,
             // porém, entram.
-            $transicao = $situacao !== 'processando' && $atual->status !== $situacao;
+            $transicao = ! $recusouCancelamento
+                && $situacao !== 'processando'
+                && $atual->status !== $situacao
+                && in_array($situacao, self::DESTINOS[$atual->status] ?? [], true);
+
+            // Número, chave e erro só acompanham o estado a que pertencem: o
+            // erro de um desfecho recusado não pode ir parar numa nota emitida.
+            if ($transicao || $situacao === $atual->status) {
+                $mudancas += array_filter([
+                    'numero' => $retorno['numero'] ?? null,
+                    'chave_acesso' => $retorno['chave_acesso'] ?? null,
+                    'erro' => $retorno['erro'] ?? null,
+                ], fn ($v) => $v !== null);
+            }
 
             if ($transicao) {
                 $mudancas['status'] = $situacao;
@@ -75,6 +112,20 @@ class FecharNota
                 if ($situacao === 'emitida') {
                     $mudancas['emitida_em'] = now();
                 }
+            }
+
+            if ($recusouCancelamento) {
+                // A nota continua emitida e o pedido deixa de estar em
+                // andamento: o botão Cancelar volta, e a lista mostra o motivo.
+                $mudancas['cancelamento_solicitado_em'] = null;
+                $mudancas['cancelamento_recusado'] = $retorno['cancelamento_erro'] ?? $retorno['erro']
+                    ?? 'O emissor recusou o cancelamento sem dizer o motivo.';
+            } elseif (! $transicao && $situacao !== 'processando' && $situacao !== $atual->status) {
+                Log::warning('Desfecho do emissor ignorado: a nota não volta de onde está', [
+                    'nota' => $atual->id,
+                    'de' => $atual->status,
+                    'para' => $situacao,
+                ]);
             }
 
             if ($mudancas !== []) {
@@ -102,6 +153,33 @@ class FecharNota
         }
 
         return $transicao;
+    }
+
+    /**
+     * O pedido de cancelamento em andamento foi recusado.
+     *
+     * Pela Notaas (documentação conferida em 08/12/2026), a recusa chega de
+     * dois jeitos: pelo webhook, como `nfse.error` de uma nota emitida; pela
+     * consulta, como nota emitida com cancelOutcome "rejected". Sem pedido
+     * nosso em andamento não há o que recusar, e o desfecho só é ignorado.
+     *
+     * @param  array<string, mixed>  $retorno
+     */
+    private function recusouCancelamento(Nota $atual, string $situacao, array $retorno): bool
+    {
+        if ($atual->status !== 'emitida' || $atual->cancelamento_solicitado_em === null) {
+            return false;
+        }
+
+        if ($situacao !== 'erro' && ($retorno['cancelamento'] ?? null) !== 'recusado') {
+            return false;
+        }
+
+        // Uma recusa de antes do pedido atual é de um pedido anterior,
+        // reentregue fora de ordem: não encerra este.
+        $ocorrido = $retorno['ocorrido_em'] ?? null;
+
+        return blank($ocorrido) || ! Carbon::parse($ocorrido)->lt($atual->cancelamento_solicitado_em);
     }
 
     /**

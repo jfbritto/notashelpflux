@@ -120,11 +120,13 @@ class NotaController extends Controller
             'criada_por' => $request->user()->id,
         ]));
 
-        return redirect()->route('notas.index')->with(
-            'sucesso',
-            $nota->status === 'erro'
-                ? 'O emissor recusou a nota: '.$nota->erro
-                : 'Nota enviada para emissão. Ela aparece como emitida assim que a prefeitura autorizar.',
-        );
+        return redirect()->route('notas.index')->with('sucesso', match (true) {
+            $nota->status === 'erro' => 'O emissor recusou a nota: '.$nota->erro,
+            // Sem resposta no envio. Emitir de novo é o que duplicaria a nota:
+            // o reenvio com a mesma chave é da plataforma, não de quem emite.
+            blank($nota->notaas_invoice_id) => 'O emissor não respondeu agora. A nota fica em emissão e a plataforma '
+                .'tenta de novo sozinha, sem duplicar. Não emita de novo.',
+            default => 'Nota enviada para emissão. Ela aparece como emitida assim que a prefeitura autorizar.',
+        });
     }
 }

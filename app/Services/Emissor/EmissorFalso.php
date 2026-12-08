@@ -21,6 +21,11 @@ class EmissorFalso implements Emissor
 
     private static bool $envioProibido = false;
 
+    private static bool $semResposta = false;
+
+    /** @var array<int, string> as chaves de envio usadas, na ordem */
+    private static array $chavesEnviadas = [];
+
     /**
      * Faz a próxima consulta responder o que o teste quiser.
      *
@@ -34,13 +39,29 @@ class EmissorFalso implements Emissor
     /**
      * Faz `enviar()` explodir.
      *
-     * Serve para provar que a reconciliação CONSULTA e nunca emite. Sem isso
-     * aquele teste passaria por coincidência (ninguém chamou `enviar`) em vez
-     * de por garantia (chamar seria erro).
+     * Serve para provar que a reconciliação CONSULTA e nunca emite de novo
+     * uma nota que o emissor já recebeu. Sem isso aquele teste passaria por
+     * coincidência (ninguém chamou `enviar`) em vez de por garantia (chamar
+     * seria erro).
      */
     public static function proibirEnvio(): void
     {
         static::$envioProibido = true;
+    }
+
+    /**
+     * Faz `enviar()` responder como a rede caída: grava a chave, não grava
+     * id e devolve 'processando', como o NotaasEmissor sem resposta.
+     */
+    public static function ficarSemResposta(): void
+    {
+        static::$semResposta = true;
+    }
+
+    /** @return array<int, string> */
+    public static function chavesEnviadas(): array
+    {
+        return static::$chavesEnviadas;
     }
 
     /** @param  array<string, mixed>  $retorno */
@@ -54,12 +75,22 @@ class EmissorFalso implements Emissor
         static::$respostaDaConsulta = null;
         static::$respostaDoCancelamento = null;
         static::$envioProibido = false;
+        static::$semResposta = false;
+        static::$chavesEnviadas = [];
     }
 
     public function enviar(Nota $nota): array
     {
         if (static::$envioProibido) {
             throw new \RuntimeException('Este caminho não pode emitir: geraria uma segunda nota.');
+        }
+
+        // A chave, como o emissor real: é ela que diz que a nota pode ser
+        // reenviada sem duplicar.
+        static::$chavesEnviadas[] = $nota->chaveDeEnvio();
+
+        if (static::$semResposta) {
+            return ['status' => 'processando'];
         }
 
         // Grava o id como o emissor real faz. Sem ele, webhook e reconciliação

@@ -1,9 +1,13 @@
 name: Test & Deploy
 
+# Só à mão (Actions > Test & Deploy > Run workflow), nunca no push da main,
+# desde 08/12/2026: a conta está sem créditos no Actions, e o deploy de cada
+# merge sai do Mac pelo deploy/deploy-manual.sh, que roda a suíte e o mesmo
+# script do servidor. Disparado no push, um run parado na fila poderia
+# acordar depois e disputar o servidor com um deploy manual, como aconteceu
+# no HelpCheck em 02/12/2026. Voltar para `push` quando houver créditos.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   test:
