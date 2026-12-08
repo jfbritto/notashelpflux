@@ -93,11 +93,8 @@ class NotaasWebhookController extends Controller
     }
 
     /**
-     * HMAC-SHA256 do corpo CRU, comparado em tempo constante.
-     *
-     * Sem segredo configurado a verificação é dispensada: é o estado do
-     * primeiro dia, antes de cadastrar o endpoint no painel da Notaas. Assim
-     * que o segredo entra no .env, webhook sem assinatura para de passar.
+     * HMAC-SHA256 do corpo CRU, comparado em tempo constante. Sem segredo
+     * configurado, nada passa.
      */
     private function assinaturaValida(Request $request): bool
     {

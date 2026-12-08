@@ -54,7 +54,7 @@ class NotaasWebhookTest extends TestCase
     public function test_o_evento_de_emissao_fecha_a_nota_pelo_id_do_emissor(): void
     {
         $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
-        $chave = '32045592258063432000121000000000000126089909776545';
+        $chave = '32045592258063432000121000000000006926121234567890';
 
         $corpo = ['event' => 'nfse.issued', 'data' => [
             'invoiceId' => 'abc-123',
@@ -68,7 +68,9 @@ class NotaasWebhookTest extends TestCase
 
         $nota->refresh();
         $this->assertSame('emitida', $nota->status);
-        $this->assertSame($chave, $nota->numero);
+        // No webhook o nNFSe é a chave com prefixo; o número sai de dentro dela.
+        $this->assertSame('69', $nota->numero);
+        $this->assertSame($chave, $nota->chave_acesso);
         $this->assertNotNull($nota->emitida_em);
     }
 

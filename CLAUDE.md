@@ -62,8 +62,10 @@ https://docs.notaas.com.br/endpoints antes de ir para o payload
 - A consulta de status só traz `pdfUrl`/`xmlUrl` quando `documentsCached=true`,
   e o `nfse.documents_ready` pode não vir. Por isso a reconciliação vai atrás
   da nota emitida sem documento no primeiro dia, e a lista tem "Buscar PDF".
-- O número da nota é a chave de acesso, e um dos campos dela vem com prefixo
-  `NFS`.
+- O número da nota (o do DANFSe, "69") não vem em campo próprio: está nas
+  posições 24 a 36 da chave de acesso (`ChaveDeAcesso::numero`). O `nNFSe`
+  do webhook é a chave com prefixo `NFS`, e o `numeroNfe` da consulta é o id
+  da DPS com o mesmo prefixo; nenhum dos dois é o número.
 - A `referencia` não desduplica: reenviar o `POST /emitir` sem a mesma
   `Idempotency-Key` emite outra nota. Com a mesma chave e o mesmo corpo vem
   202 com `idempotentReplay: true` e o invoiceId original; com corpo

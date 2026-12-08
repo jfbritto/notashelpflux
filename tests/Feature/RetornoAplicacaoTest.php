@@ -82,7 +82,7 @@ class RetornoAplicacaoTest extends TestCase
     {
         $this->aplicacao();
         $nota = $this->notaDoHotel();
-        $chave = '32045592258063432000121000000000000126089909776545';
+        $chave = '32045592258063432000121000000000006926121234567890';
 
         $this->webhookDaNotaas(['event' => 'nfse.issued', 'data' => [
             'invoiceId' => 'abc-123', 'status' => 'issued', 'chNFSe' => $chave,
@@ -114,6 +114,8 @@ class RetornoAplicacaoTest extends TestCase
         $this->assertSame('fatura-1', $corpo['data']['referencia']);
         $this->assertSame('emitida', $corpo['data']['status']);
         $this->assertSame($chave, $corpo['data']['chave_acesso']);
+        // O número do DANFSe, que os SaaS mostram ao cliente, e não a chave.
+        $this->assertSame('69', $corpo['data']['numero']);
         $this->assertSame('https://storage.notaas.test/n.pdf', $corpo['data']['pdf_url']);
         $this->assertNotNull($corpo['data']['emitida_em']);
     }

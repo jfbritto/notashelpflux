@@ -3,6 +3,7 @@
 namespace App\Services\Emissor;
 
 use App\Models\Nota;
+use App\Support\ChaveDeAcesso;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -213,28 +214,54 @@ class NotaasEmissor implements Emissor
     }
 
     /**
-     * O número que o cliente vê.
+     * O número que o cliente vê: o "Número da NFS-e" do DANFSe (69), e não
+     * a chave inteira.
      *
-     * No padrão nacional a nota é identificada pela CHAVE DE ACESSO, e a Notaas
-     * devolve a mesma chave em dois campos: crua num e com o prefixo "NFS" no
-     * outro. Gravar o prefixado fez a tela de um cliente mostrar
-     * "NFS32045592258...". Quando o campo traz um número curto de verdade, é
-     * ele que vale, daí a comparação em vez de assumir um formato.
+     * A Notaas não manda esse número em campo próprio. O `nNFSe` do webhook
+     * é a chave de acesso com o prefixo "NFS", e o `numeroNfe` da consulta é
+     * o id da DPS com o mesmo prefixo. Até 08/12/2026 o número gravado era
+     * um dos dois, e os SaaS mostravam ao cliente 42 ou 50 caracteres no
+     * lugar do número. Ele está dentro da chave nacional (ChaveDeAcesso), e é
+     * de lá que sai; campo que já traga um número curto de verdade vale como
+     * está.
      *
      * @param  array<string, mixed>  $dados
      */
     private function numero(array $dados): ?string
     {
-        $chave = $this->chave($dados);
-        $numero = $this->semPrefixo($dados['nNFSe'] ?? $dados['numeroNfe'] ?? null);
+        $curto = $this->semPrefixo($dados['nNFSe'] ?? $dados['numeroNfe'] ?? null);
 
-        return ($numero === null || $numero === $chave) ? $chave : $numero;
+        if ($curto !== null && preg_match('/^\d{1,15}$/', $curto)) {
+            return ltrim($curto, '0') ?: null;
+        }
+
+        return ChaveDeAcesso::numero($this->chave($dados));
     }
 
-    /** @param  array<string, mixed>  $dados */
+    /**
+     * A chave de acesso é o `chNFSe`. Os outros dois campos só servem quando
+     * trazem uma chave nacional: o `numeroNfe` da consulta é o id da DPS, que
+     * gravado aqui pareceria chave sem ser.
+     *
+     * @param  array<string, mixed>  $dados
+     */
     private function chave(array $dados): ?string
     {
-        return $this->semPrefixo($dados['chNFSe'] ?? $dados['nNFSe'] ?? $dados['numeroNfe'] ?? null);
+        $chave = $this->semPrefixo($dados['chNFSe'] ?? null);
+
+        if (filled($chave)) {
+            return $chave;
+        }
+
+        foreach (['nNFSe', 'numeroNfe'] as $campo) {
+            $valor = $this->semPrefixo($dados[$campo] ?? null);
+
+            if (ChaveDeAcesso::numero($valor) !== null) {
+                return $valor;
+            }
+        }
+
+        return null;
     }
 
     private function semPrefixo(?string $valor): ?string
