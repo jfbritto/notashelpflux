@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Services\Emissor\Nacional;
+
+use App\Models\Nota;
+use App\Support\Documento;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use DOMDocument;
+use DOMElement;
+
+/**
+ * A DPS (Declaração de Prestação de Serviço) que a Sefin Nacional transforma
+ * em NFS-e, no leiaute 1.01, ainda sem assinatura.
+ *
+ * É o equivalente do PayloadDaNota para o Portal Nacional, montado a partir
+ * do mesmo perfil de config/fiscal.php. As regras do Anexo I que pesam aqui
+ * estão na spec (docs/superpowers/specs/2026-12-09-...); as que já custaram
+ * alguma coisa estão no método que as aplica.
+ */
+final class DpsNacional
+{
+    public const VERSAO = '1.01';
+
+    public const NAMESPACE = 'http://www.sped.fazenda.gov.br/nfse';
+
+    /** Até 20 caracteres (TSVerAplic). */
+    public const APLICATIVO = 'notashelpflux-1';
+
+    /** Fuso das datas da DPS: o do prestador. */
+    public const FUSO = 'America/Sao_Paulo';
+
+    /**
+     * O id da DPS: "DPS" + município emissor (7) + tipo de inscrição (2 =
+     * CNPJ) + CNPJ (14) + série (5) + número (15). É também a chave de
+     * idempotência da nota no nacional: a Sefin recusa a mesma DPS duas vezes
+     * (E0014), e `GET /dps/{id}` devolve a NFS-e que ela gerou.
+     */
+    public static function id(string $serie, int $numero): string
+    {
+        return 'DPS'
+            .config('fiscal.prestador.codigo_municipio')
+            .'2'
+            .str_pad((string) config('fiscal.prestador.cnpj'), 14, '0', STR_PAD_LEFT)
+            .str_pad($serie, 5, '0', STR_PAD_LEFT)
+            .str_pad((string) $numero, 15, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * @param  int  $ambiente  1 produção, 2 produção restrita (tpAmb)
+     */
+    public function montar(Nota $nota, string $serie, int $numero, int $ambiente, CarbonInterface $agora): string
+    {
+        $perfil = $nota->perfilDeServico();
+        $emissao = $this->emissao($agora);
+
+        $documento = new DOMDocument('1.0', 'UTF-8');
+        $dps = $documento->createElementNS(self::NAMESPACE, 'DPS');
+        $dps->setAttribute('versao', self::VERSAO);
+        $documento->appendChild($dps);
+
+        $inf = $this->filho($dps, 'infDPS');
+        $inf->setAttribute('Id', self::id($serie, $numero));
+        $this->filho($inf, 'tpAmb', (string) $ambiente);
+        $this->filho($inf, 'dhEmi', $emissao->format('Y-m-d\TH:i:sP'));
+        $this->filho($inf, 'verAplic', self::APLICATIVO);
+        $this->filho($inf, 'serie', str_pad($serie, 5, '0', STR_PAD_LEFT));
+        $this->filho($inf, 'nDPS', (string) $numero);
+        $this->filho($inf, 'dCompet', $this->competencia($nota, $emissao));
+        $this->filho($inf, 'tpEmit', '1');
+        $this->filho($inf, 'cLocEmi', (string) config('fiscal.prestador.codigo_municipio'));
+
+        $this->prestador($inf);
+        $this->tomador($inf, $nota);
+        $this->servico($inf, $nota, $perfil);
+        $this->valores($inf, $nota);
+        $this->ibsCbs($inf, $perfil);
+
+        return $documento->saveXML();
+    }
+
+    /**
+     * Um minuto antes de agora: a DPS com `dhEmi` depois do processamento é
+     * recusada (E0008), e o relógio do servidor pode estar adiantado em
+     * relação ao da Sefin.
+     */
+    private function emissao(CarbonInterface $agora): CarbonImmutable
+    {
+        return CarbonImmutable::instance($agora)->setTimezone(self::FUSO)->subMinute();
+    }
+
+    /**
+     * A competência da nota é um mês (AAAA-MM), e a DPS pede um dia. No mês
+     * corrente vai o dia da emissão, como a Notaas fazia (nº 32: competência
+     * 08/2026, dCompet 11/08); em mês anterior, o último dia dele. Nunca
+     * depois da emissão (E0015), nem quando a competência é de mês futuro.
+     */
+    private function competencia(Nota $nota, CarbonImmutable $emissao): string
+    {
+        $ultimoDia = CarbonImmutable::createFromFormat('Y-m', (string) $nota->competencia, self::FUSO)
+            ?->endOfMonth()->startOfDay();
+
+        if ($ultimoDia === null || $ultimoDia->greaterThan($emissao)) {
+            return $emissao->format('Y-m-d');
+        }
+
+        return $ultimoDia->format('Y-m-d');
+    }
+
+    /**
+     * Só o CNPJ e a situação no Simples. Nome, endereço e inscrição
+     * municipal a Sefin tira do cadastro (a NFS-e nº 32 saiu assim), e a
+     * situação no Simples precisa bater com o cadastro dele (E0160).
+     */
+    private function prestador(DOMElement $inf): void
+    {
+        $simples = config('fiscal.prestador.simples_nacional');
+        $prestador = $this->filho($inf, 'prest');
+        $this->filho($prestador, 'CNPJ', (string) config('fiscal.prestador.cnpj'));
+        $regime = $this->filho($prestador, 'regTrib');
+        $this->filho($regime, 'opSimpNac', (string) $simples['op_simp_nac']);
+        $this->filho($regime, 'regApTribSN', (string) $simples['reg_ap_trib_sn']);
+        $this->filho($regime, 'regEspTrib', (string) $simples['reg_esp_trib']);
+    }
+
+    private function tomador(DOMElement $inf, Nota $nota): void
+    {
+        $tomador = $this->filho($inf, 'toma');
+        $this->filho($tomador, $nota->tomador_tipo === 'pf' ? 'CPF' : 'CNPJ', Documento::limpar($nota->tomador_documento));
+        $this->filho($tomador, 'xNome', $this->texto($nota->tomador_nome, 300));
+
+        // O endereço é opcional na DPS, mas vai inteiro ou não vai: o leiaute
+        // exige município, CEP, logradouro, número e bairro juntos. Paciente
+        // PF sem endereço (a nº 26) sai sem ele, como no portal.
+        $cep = preg_replace('/\D/', '', (string) $nota->tomador_cep);
+        if (filled($nota->tomador_ibge) && strlen($cep) === 8 && filled($nota->tomador_logradouro) && filled($nota->tomador_bairro)) {
+            $endereco = $this->filho($tomador, 'end');
+            $nacional = $this->filho($endereco, 'endNac');
+            $this->filho($nacional, 'cMun', (string) $nota->tomador_ibge);
+            $this->filho($nacional, 'CEP', $cep);
+            $this->filho($endereco, 'xLgr', $this->texto($nota->tomador_logradouro, 255));
+            $this->filho($endereco, 'nro', $this->texto($nota->tomador_numero, 60) ?? 'S/N');
+            if ($complemento = $this->texto($nota->tomador_complemento, 156)) {
+                $this->filho($endereco, 'xCpl', $complemento);
+            }
+            $this->filho($endereco, 'xBairro', $this->texto($nota->tomador_bairro, 60));
+        }
+
+        $email = trim((string) $nota->tomador_email);
+        if ($email !== '' && strlen($email) <= 80 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->filho($tomador, 'email', $email);
+        }
+    }
+
+    /** @param  array<string, mixed>  $perfil */
+    private function servico(DOMElement $inf, Nota $nota, array $perfil): void
+    {
+        $servico = $this->filho($inf, 'serv');
+        $this->filho($this->filho($servico, 'locPrest'), 'cLocPrestacao', (string) $nota->local_prestacao_ibge);
+
+        $codigo = $this->filho($servico, 'cServ');
+        $this->filho($codigo, 'cTribNac', $perfil['codigo_tributacao_nacional']);
+        $this->filho($codigo, 'xDescServ', $this->texto($nota->descricao, 2000));
+        // Só dígitos (TSCodNBS). Obrigatório quando vai o grupo IBS/CBS (E0322).
+        if (isset($perfil['nbs'])) {
+            $this->filho($codigo, 'cNBS', preg_replace('/\D/', '', $perfil['nbs']));
+        }
+    }
+
+    /**
+     * O valor e a tributação municipal, SEM a alíquota.
+     *
+     * ME/EPP que apura pelo Simples, com o convênio do município ativo e o
+     * ISS não retido, não pode informar `pAliq` (E0625): a Sefin aplica a do
+     * Simples. Os 2,01% do perfil são só da Notaas. E o percentual total de
+     * tributos do Simples (Lei 12.741) vai zerado, como na nº 32.
+     */
+    private function valores(DOMElement $inf, Nota $nota): void
+    {
+        $valores = $this->filho($inf, 'valores');
+        $this->filho($this->filho($valores, 'vServPrest'), 'vServ', number_format((float) $nota->valor, 2, '.', ''));
+
+        $tributos = $this->filho($valores, 'trib');
+        $municipal = $this->filho($tributos, 'tribMun');
+        $this->filho($municipal, 'tribISSQN', '1');   // operação tributável
+        $this->filho($municipal, 'tpRetISSQN', '1');  // não retido
+        $this->filho($this->filho($tributos, 'totTrib'), 'pTotTribSN', '0.00');
+    }
+
+    /**
+     * O grupo da reforma (IBS/CBS), com a tupla do perfil, copiada de nota
+     * real do mesmo serviço (config/fiscal.php). Perfil sem a tupla não manda
+     * o grupo: o Simples está dispensado de destacar IBS/CBS em 2026.
+     *
+     * @param  array<string, mixed>  $perfil
+     */
+    private function ibsCbs(DOMElement $inf, array $perfil): void
+    {
+        if (empty($perfil['ibscbs'])) {
+            return;
+        }
+
+        $grupo = $this->filho($inf, 'IBSCBS');
+        $this->filho($grupo, 'finNFSe', '0');   // NFS-e regular
+        $this->filho($grupo, 'indFinal', '0');  // não é uso ou consumo pessoal
+        $this->filho($grupo, 'cIndOp', $perfil['ibscbs']['indicador_operacao']);
+        $this->filho($grupo, 'indDest', '0');   // o destinatário é o próprio tomador
+        $situacao = $this->filho($this->filho($this->filho($grupo, 'valores'), 'trib'), 'gIBSCBS');
+        $this->filho($situacao, 'CST', $perfil['ibscbs']['cst']);
+        $this->filho($situacao, 'cClassTrib', $perfil['ibscbs']['classificacao_tributaria']);
+    }
+
+    /**
+     * Sem espaço nas pontas (o TSString do leiaute recusa), sem caractere
+     * que o XML não aceita e no tamanho do campo.
+     */
+    private function texto(?string $valor, int $tamanho): ?string
+    {
+        $limpo = trim(preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}]/u', '', (string) $valor));
+
+        return $limpo === '' ? null : rtrim(mb_substr($limpo, 0, $tamanho));
+    }
+
+    private function filho(DOMElement $pai, string $nome, ?string $texto = null): DOMElement
+    {
+        $filho = $pai->ownerDocument->createElementNS(self::NAMESPACE, $nome);
+
+        if ($texto !== null) {
+            $filho->appendChild($pai->ownerDocument->createTextNode($texto));
+        }
+
+        $pai->appendChild($filho);
+
+        return $filho;
+    }
+}

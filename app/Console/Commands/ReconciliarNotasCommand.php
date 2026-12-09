@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Nota;
-use App\Services\Emissor\Emissor;
+use App\Services\Emissor\Emissores;
 use App\Services\FecharNota;
 use App\Services\ReenviarNota;
 use Illuminate\Console\Command;
@@ -43,13 +43,13 @@ class ReconciliarNotasCommand extends Command
 
     protected $description = 'Consulta no emissor as notas com emissão ou cancelamento pendente e fecha as que já saíram';
 
-    public function handle(Emissor $emissor, FecharNota $fecharNota, ReenviarNota $reenviarNota): int
+    public function handle(Emissores $emissores, FecharNota $fecharNota, ReenviarNota $reenviarNota): int
     {
         $minutos = (int) $this->option('minutos');
         $corte = now()->subMinutes($minutos);
 
         $emissaoPendente = Nota::where('status', 'processando')
-            ->whereNotNull('notaas_invoice_id')
+            ->whereNotNull('id_no_emissor')
             ->where('created_at', '<=', $corte)
             ->get();
 
@@ -66,7 +66,7 @@ class ReconciliarNotasCommand extends Command
         // 21/10/2026. Só no primeiro dia: a Notaas guarda os documentos em
         // minutos, e depois disso consultar a cada 5 minutos não traz nada.
         $semDocumento = Nota::where('status', 'emitida')
-            ->whereNotNull('notaas_invoice_id')
+            ->whereNotNull('id_no_emissor')
             ->whereNull('cancelamento_solicitado_em')
             ->where(fn ($q) => $q->whereNull('pdf_url')->orWhereNull('xml_url'))
             ->whereBetween('emitida_em', [now()->subDay(), $corte])
@@ -80,10 +80,12 @@ class ReconciliarNotasCommand extends Command
         // avisa), para alguém conferir no painel da Notaas.
         $limite = now()->subHours(Nota::HORAS_PARA_REENVIO);
         Nota::where('status', 'processando')
-            ->whereNull('notaas_invoice_id')
+            ->whereNull('id_no_emissor')
             ->whereBetween('created_at', [$limite->copy()->subMinutes(5), $limite])
-            ->each(fn (Nota $nota) => Log::error('Nota sem resposta do emissor há um dia, sem mais reenvio: conferir no painel da Notaas', [
+            ->each(fn (Nota $nota) => Log::error('Nota sem resposta do emissor há um dia, sem mais reenvio: conferir no '.$nota->painelDoEmissor(), [
                 'nota' => $nota->id,
+                'emissor' => $nota->emissor,
+                'dps' => $nota->emissor === 'nacional' ? $nota->chave_idempotencia : null,
                 'origem' => $nota->origem,
                 'referencia' => $nota->referencia_externa,
             ]));
@@ -110,20 +112,20 @@ class ReconciliarNotasCommand extends Command
             if ($nota->status === 'erro') {
                 $comErro++;
                 $this->error("  nota {$nota->id}: recusada no reenvio - {$nota->erro}");
-            } elseif (filled($nota->notaas_invoice_id)) {
+            } elseif (filled($nota->id_no_emissor)) {
                 $reenviadas++;
-                $this->line("  nota {$nota->id}: reenviada, o emissor a recebeu ({$nota->notaas_invoice_id})");
+                $this->line("  nota {$nota->id}: reenviada, o emissor a recebeu ({$nota->id_no_emissor})");
             }
         }
 
         foreach ($emissaoPendente as $nota) {
             if ($this->option('dry')) {
-                $this->line("  nota {$nota->id}: consultaria emissão ({$nota->notaas_invoice_id})");
+                $this->line("  nota {$nota->id}: consultaria emissão ({$nota->id_no_emissor})");
 
                 continue;
             }
 
-            $retorno = $emissor->consultar($nota->notaas_invoice_id);
+            $retorno = $emissores->para($nota)->consultar($nota->id_no_emissor);
             $situacao = $retorno['status'] ?? 'processando';
 
             if ($situacao === 'processando') {
@@ -146,12 +148,12 @@ class ReconciliarNotasCommand extends Command
 
         foreach ($cancelamentoPendente as $nota) {
             if ($this->option('dry')) {
-                $this->line("  nota {$nota->id}: consultaria cancelamento ({$nota->notaas_invoice_id})");
+                $this->line("  nota {$nota->id}: consultaria cancelamento ({$nota->id_no_emissor})");
 
                 continue;
             }
 
-            $retorno = $emissor->consultar($nota->notaas_invoice_id);
+            $retorno = $emissores->para($nota)->consultar($nota->id_no_emissor);
             $situacao = $retorno['status'] ?? 'processando';
 
             // A prefeitura recusou: a nota volta a "issued" e o pedido acaba.
@@ -179,12 +181,12 @@ class ReconciliarNotasCommand extends Command
 
         foreach ($semDocumento as $nota) {
             if ($this->option('dry')) {
-                $this->line("  nota {$nota->id}: consultaria documentos ({$nota->notaas_invoice_id})");
+                $this->line("  nota {$nota->id}: consultaria documentos ({$nota->id_no_emissor})");
 
                 continue;
             }
 
-            if ($fecharNota->anexarDocumentos($nota, $emissor->consultar($nota->notaas_invoice_id))) {
+            if ($fecharNota->anexarDocumentos($nota, $emissores->para($nota)->consultar($nota->id_no_emissor))) {
                 $anexadas++;
                 $this->line("  nota {$nota->id}: documentos anexados");
             }
@@ -206,7 +208,7 @@ class ReconciliarNotasCommand extends Command
         if ($desde->lt(now()->subDay())) {
             Log::warning("Nota com {$tipo} parado há mais de um dia no emissor", [
                 'nota' => $nota->id,
-                'notaas_invoice_id' => $nota->notaas_invoice_id,
+                'id_no_emissor' => $nota->id_no_emissor,
                 'desde' => $desde->toDateTimeString(),
             ]);
         }

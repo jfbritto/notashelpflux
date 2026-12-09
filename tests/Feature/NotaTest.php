@@ -40,11 +40,11 @@ class NotaTest extends TestCase
     /** Um id do emissor é uma nota. Duas linhas com o mesmo id é duplicata. */
     public function test_o_id_do_emissor_nao_se_repete(): void
     {
-        Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        Nota::factory()->create(['id_no_emissor' => 'abc-123']);
 
         $this->expectException(QueryException::class);
 
-        Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        Nota::factory()->create(['id_no_emissor' => 'abc-123']);
     }
 
     public function test_a_nota_sabe_qual_perfil_de_servico_usou(): void

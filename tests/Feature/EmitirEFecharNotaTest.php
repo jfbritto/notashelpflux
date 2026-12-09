@@ -30,7 +30,7 @@ class EmitirEFecharNotaTest extends TestCase
         $nota = app(EmitirNota::class)->emitir($this->dados());
 
         $this->assertSame('processando', $nota->status);
-        $this->assertNotNull($nota->notaas_invoice_id);
+        $this->assertNotNull($nota->id_no_emissor);
     }
 
     /**

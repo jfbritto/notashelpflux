@@ -50,7 +50,7 @@ class E2ESeeder extends Seeder
         // Uma nota já autorizada, para o E2E exercitar o cancelamento sem
         // depender de emitir e fechar dentro do teste.
         Nota::updateOrCreate(
-            ['notaas_invoice_id' => 'fake-semente-emitida'],
+            ['id_no_emissor' => 'fake-semente-emitida'],
             array_merge(Nota::factory()->emitida()->raw(), [
                 'origem' => 'manual',
                 'referencia_externa' => null,

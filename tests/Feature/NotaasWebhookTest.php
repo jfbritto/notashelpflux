@@ -14,7 +14,7 @@ class NotaasWebhookTest extends TestCase
 
     public function test_assinatura_invalida_e_recusada(): void
     {
-        $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->create(['id_no_emissor' => 'abc-123']);
 
         $corpo = ['event' => 'nfse.issued', 'data' => ['invoiceId' => 'abc-123']];
 
@@ -36,7 +36,7 @@ class NotaasWebhookTest extends TestCase
     {
         config(['fiscal.notaas.webhook_secret' => null]);
         Log::spy();
-        $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->create(['id_no_emissor' => 'abc-123']);
         $corpo = ['event' => 'nfse.issued', 'data' => ['invoiceId' => 'abc-123', 'chNFSe' => '123']];
         $json = json_encode($corpo);
 
@@ -53,7 +53,7 @@ class NotaasWebhookTest extends TestCase
 
     public function test_o_evento_de_emissao_fecha_a_nota_pelo_id_do_emissor(): void
     {
-        $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->create(['id_no_emissor' => 'abc-123']);
         $chave = '32045592258063432000121000000000006926121234567890';
 
         $corpo = ['event' => 'nfse.issued', 'data' => [
@@ -80,7 +80,7 @@ class NotaasWebhookTest extends TestCase
      */
     public function test_documents_ready_anexa_links_e_nao_mexe_no_status(): void
     {
-        $nota = Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-123']);
 
         $this->webhookDaNotaas(['event' => 'nfse.documents_ready', 'data' => [
             'invoiceId' => 'abc-123', 'xmlUrl' => 'https://storage.notaas.test/n.xml',
@@ -94,7 +94,7 @@ class NotaasWebhookTest extends TestCase
     /** Depender só do corpo ou só do header é apostar em qual eles mantêm. */
     public function test_o_tipo_do_evento_e_aceito_no_header(): void
     {
-        $nota = Nota::factory()->create(['notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->create(['id_no_emissor' => 'abc-123']);
 
         $this->webhookDaNotaas(
             ['data' => ['invoiceId' => 'abc-123', 'errorMessage' => 'E0120']],

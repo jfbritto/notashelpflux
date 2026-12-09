@@ -62,7 +62,7 @@ class RetornoAplicacaoTest extends TestCase
             'origem' => 'hotelemdia',
             'perfil' => 'software',
             'referencia_externa' => 'fatura-1',
-            'notaas_invoice_id' => 'abc-123',
+            'id_no_emissor' => 'abc-123',
         ]);
     }
 
@@ -237,7 +237,7 @@ class RetornoAplicacaoTest extends TestCase
     public function test_nota_manual_nao_tem_retorno(): void
     {
         $this->aplicacao();
-        $nota = Nota::factory()->create(['origem' => 'manual', 'notaas_invoice_id' => 'abc-123']);
+        $nota = Nota::factory()->create(['origem' => 'manual', 'id_no_emissor' => 'abc-123']);
 
         app(FecharNota::class)->aplicar($nota, ['status' => 'emitida', 'chave_acesso' => '123']);
 

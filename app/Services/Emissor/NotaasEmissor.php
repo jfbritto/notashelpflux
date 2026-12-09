@@ -74,7 +74,7 @@ class NotaasEmissor implements Emissor
 
         if ($resposta->successful()) {
             if ($id = $resposta->json('invoiceId')) {
-                $nota->update(['notaas_invoice_id' => $id]);
+                $nota->update(['id_no_emissor' => $id]);
             }
 
             // Sempre processando, e não o status da resposta: a emissão é

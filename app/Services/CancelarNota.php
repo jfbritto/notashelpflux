@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Nota;
-use App\Services\Emissor\Emissor;
+use App\Services\Emissor\Emissores;
 
 /**
  * O cancelamento, com as regras num lugar só (a tela usa hoje, a API do
@@ -23,7 +23,7 @@ use App\Services\Emissor\Emissor;
 class CancelarNota
 {
     public function __construct(
-        private Emissor $emissor,
+        private Emissores $emissores,
         private FecharNota $fecharNota,
     ) {}
 
@@ -45,11 +45,11 @@ class CancelarNota
             return ['ok' => false, 'mensagem' => 'O cancelamento desta nota já foi solicitado. Aguarde a confirmação.'];
         }
 
-        if (blank($nota->notaas_invoice_id)) {
+        if (blank($nota->id_no_emissor)) {
             return ['ok' => false, 'mensagem' => 'Esta nota não tem identificador no emissor.'];
         }
 
-        $retorno = $this->emissor->cancelar($nota->notaas_invoice_id, $motivo);
+        $retorno = $this->emissores->para($nota)->cancelar($nota->id_no_emissor, $motivo);
         $situacao = $retorno['status'] ?? null;
 
         if ($situacao === 'cancelada') {
@@ -81,7 +81,7 @@ class CancelarNota
         // pode ter sido cancelada por fora (painel da Notaas); consultar custa
         // nada e evita mostrar erro para uma nota que já está no estado
         // desejado.
-        $consulta = $this->emissor->consultar($nota->notaas_invoice_id);
+        $consulta = $this->emissores->para($nota)->consultar($nota->id_no_emissor);
 
         if (($consulta['status'] ?? null) === 'cancelada') {
             $this->fecharNota->aplicar($nota, $consulta);
@@ -93,7 +93,7 @@ class CancelarNota
         return [
             'ok' => false,
             'mensagem' => 'O emissor recusou o cancelamento: '.($retorno['erro'] ?? 'erro desconhecido')
-                .' Se preferir, cancele pelo painel da Notaas; a plataforma sincroniza ao consultar.',
+                .' Se preferir, cancele pelo '.$nota->painelDoEmissor().'; a plataforma sincroniza ao consultar.',
         ];
     }
 }

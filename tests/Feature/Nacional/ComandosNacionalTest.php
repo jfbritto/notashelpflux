@@ -1,0 +1,145 @@
+<?php
+
+namespace Tests\Feature\Nacional;
+
+use App\Models\User;
+use App\Services\Emissor\Nacional\SefinNacional;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\FalaComPortalNacionalDeTeste;
+use Tests\TestCase;
+
+/**
+ * `nacional:certificado` e `nacional:testar`, os dois comandos da
+ * implantação do Portal Nacional.
+ */
+class ComandosNacionalTest extends TestCase
+{
+    use FalaComPortalNacionalDeTeste;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->ligarPortalNacionalDeTeste();
+    }
+
+    public function test_o_certificado_mostra_titular_e_validade_sem_a_senha(): void
+    {
+        $this->artisan('nacional:certificado')
+            ->expectsOutputToContain('EMPRESA DE TESTE VELUNORA LTDA')
+            ->expectsOutputToContain('(o do prestador)')
+            ->expectsOutputToContain('faltam')
+            ->doesntExpectOutputToContain(self::SENHA_DE_TESTE)
+            ->assertSuccessful();
+    }
+
+    public function test_certificado_de_outro_cnpj_ou_ausente_falha(): void
+    {
+        $this->usarCertificadoDeTeste('11222333000181');
+        $this->artisan('nacional:certificado')->expectsOutputToContain('é de outro CNPJ')->assertFailed();
+
+        config(['fiscal.nacional.certificado' => '']);
+        $this->artisan('nacional:certificado')->expectsOutputToContain('não configurado')->assertFailed();
+    }
+
+    public function test_certificado_perto_de_vencer_avisa(): void
+    {
+        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+
+        $this->artisan('nacional:certificado')->expectsOutputToContain('renove o certificado')->assertSuccessful();
+    }
+
+    public function test_so_validar_nao_envia_nem_gasta_numero(): void
+    {
+        Http::fake();
+
+        $this->artisan('nacional:testar', ['--so-validar' => true, '--perfil' => 'nutricao'])
+            ->expectsOutputToContain('A DPS passa no esquema 1.01.')
+            ->assertSuccessful();
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('sequencias', 0);
+    }
+
+    /**
+     * Mesmo com NACIONAL_AMBIENTE=producao, o comando só fala com a
+     * produção restrita: não existe caminho dele para nota de verdade.
+     */
+    public function test_a_volta_completa_so_vai_a_producao_restrita(): void
+    {
+        config([
+            'fiscal.nacional.ambiente' => 'producao',
+            'fiscal.nacional.enderecos.producao' => ['sefin' => 'https://sefin.producao.test/SefinNacional', 'adn' => 'https://adn.producao.test'],
+        ]);
+        Http::fake([
+            'sefin.nacional.test/SefinNacional/nfse' => Http::response($this->respostaDeEmissao(), 201),
+            'sefin.nacional.test/SefinNacional/nfse/*/eventos' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento/>')], 201),
+            'sefin.nacional.test/SefinNacional/nfse/*/eventos/101101/1' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento/>')]),
+            'sefin.nacional.test/SefinNacional/nfse/*' => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
+            'adn.nacional.test/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $this->artisan('nacional:testar')
+            ->expectsOutputToContain('NFS-e emitida: nº 7')
+            ->expectsOutputToContain('Nota cancelada')
+            ->assertSuccessful();
+
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'producao.test'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/nfse')
+            && str_contains((string) SefinNacional::descompactar($r['dpsXmlGZipB64']), '<tpAmb>2</tpAmb>'));
+        $this->assertDatabaseHas('sequencias', ['nome' => 'dps:producao_restrita:00001', 'valor' => 1]);
+        $this->assertDatabaseCount('notas', 0);
+    }
+
+    // ------------------------------------------------- aviso na lista
+
+    private function avisoNaLista(User $usuario): ?string
+    {
+        $html = $this->actingAs($usuario)->get(route('notas.index'))->assertOk()->getContent();
+
+        return preg_match('/<p[^>]*data-aviso-do-certificado[^>]*>(.*?)<\/p>/s', $html, $m) ? trim($m[1]) : null;
+    }
+
+    public function test_o_admin_e_avisado_quando_o_certificado_vai_vencer(): void
+    {
+        config(['fiscal.emissor' => 'nacional']);
+        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+
+        $this->assertStringContainsString('Renove e troque o .pfx', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
+        $this->assertNull($this->avisoNaLista(User::factory()->create()));
+    }
+
+    public function test_sem_aviso_com_certificado_folgado_ou_sem_o_nacional_em_uso(): void
+    {
+        $admin = User::factory()->create(['papel' => 'admin']);
+
+        config(['fiscal.emissor' => 'nacional']);
+        $this->assertNull($this->avisoNaLista($admin));
+
+        Cache::flush();
+        config(['fiscal.emissor' => 'notaas', 'fiscal.nacional.certificado' => '']);
+        $this->assertNull($this->avisoNaLista($admin));
+    }
+
+    public function test_sem_certificado_com_o_nacional_em_uso_o_admin_sabe(): void
+    {
+        config(['fiscal.emissor' => 'nacional', 'fiscal.nacional.certificado' => '']);
+
+        $this->assertStringContainsString('não está emitindo', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
+    }
+
+    public function test_recusa_na_producao_restrita_mostra_os_erros(): void
+    {
+        Http::fake(['sefin.nacional.test/SefinNacional/nfse' => Http::response($this->respostaDeRecusa('E0160', 'Opção do Simples diverge do cadastro'), 400)]);
+
+        $this->artisan('nacional:testar')
+            ->expectsOutputToContain('Emissão recusada (HTTP 400)')
+            ->expectsOutputToContain('E0160')
+            ->assertFailed();
+    }
+}

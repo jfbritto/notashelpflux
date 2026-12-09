@@ -30,7 +30,7 @@ class CancelamentoTest extends TestCase
     private function emitida(array $atributos = []): Nota
     {
         return Nota::factory()->emitida()->create($atributos + [
-            'notaas_invoice_id' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
+            'id_no_emissor' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
         ]);
     }
 
@@ -64,7 +64,7 @@ class CancelamentoTest extends TestCase
     /** Nota processando ainda pode virar emitida: não há cancelar em pleno voo. */
     public function test_nota_em_processamento_nao_se_cancela(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
 
         $this->actingAs(User::factory()->create())
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Motivo comprido o bastante aqui'])

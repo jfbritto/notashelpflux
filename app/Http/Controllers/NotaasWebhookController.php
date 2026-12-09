@@ -89,7 +89,7 @@ class NotaasWebhookController extends Controller
     {
         $id = $dados['invoiceId'] ?? null;
 
-        return blank($id) ? null : Nota::where('notaas_invoice_id', $id)->first();
+        return blank($id) ? null : Nota::where('id_no_emissor', $id)->first();
     }
 
     /**

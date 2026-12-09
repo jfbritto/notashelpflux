@@ -231,7 +231,7 @@ class ListaDeNotasTest extends TestCase
     /** Sem o botão, a nota emitida sem PDF não tinha como buscá-lo. */
     public function test_nota_emitida_sem_pdf_mostra_buscar_pdf(): void
     {
-        Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-1']);
+        Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
 
         $this->actingAs(User::factory()->create())
             ->get(route('notas.index'))
@@ -241,7 +241,7 @@ class ListaDeNotasTest extends TestCase
     public function test_nota_emitida_com_pdf_nao_mostra_buscar_pdf(): void
     {
         Nota::factory()->emitida()->create([
-            'notaas_invoice_id' => 'abc-1',
+            'id_no_emissor' => 'abc-1',
             'pdf_url' => 'https://storage.notaas.test/n.pdf',
         ]);
 
@@ -269,12 +269,14 @@ class ListaDeNotasTest extends TestCase
     {
         $this->travelTo(Carbon::create(2026, 12, 15, 13, 0, 0, 'UTC'));
 
-        Nota::factory()->count(2)->create(['notaas_invoice_id' => fn () => 'inv-'.uniqid()]);
-        Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'f-1', 'notaas_invoice_id' => 'inv-api']);
-        Nota::factory()->create(['notaas_invoice_id' => null]);
+        Nota::factory()->count(2)->create(['id_no_emissor' => fn () => 'inv-'.uniqid()]);
+        Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'f-1', 'id_no_emissor' => 'inv-api']);
+        Nota::factory()->create(['id_no_emissor' => null]);
+        // A do Portal Nacional não passa pela Notaas.
+        Nota::factory()->create(['emissor' => 'nacional', 'id_no_emissor' => '32045592258063432000121000000000000726121234567890']);
         // 30/11 às 22h em Brasília já é 01/12 em UTC, e é do mês passado.
         Nota::factory()->create([
-            'notaas_invoice_id' => 'inv-velha',
+            'id_no_emissor' => 'inv-velha',
             'created_at' => Carbon::create(2026, 12, 1, 1, 0, 0, 'UTC'),
         ]);
 
@@ -283,7 +285,7 @@ class ListaDeNotasTest extends TestCase
 
     public function test_a_emissora_nao_ve_o_contador(): void
     {
-        Nota::factory()->create(['notaas_invoice_id' => 'inv-1']);
+        Nota::factory()->create(['id_no_emissor' => 'inv-1']);
 
         $this->assertNull($this->contador(User::factory()->create()));
     }
@@ -291,7 +293,7 @@ class ListaDeNotasTest extends TestCase
     public function test_no_limite_do_plano_o_contador_avisa(): void
     {
         config(['fiscal.notaas.limite_mensal' => 2]);
-        Nota::factory()->count(2)->create(['notaas_invoice_id' => fn () => 'inv-'.uniqid()]);
+        Nota::factory()->count(2)->create(['id_no_emissor' => fn () => 'inv-'.uniqid()]);
 
         $this->assertStringContainsString(
             'limite do plano atingido',
@@ -302,7 +304,7 @@ class ListaDeNotasTest extends TestCase
     public function test_sem_limite_configurado_mostra_so_a_contagem(): void
     {
         config(['fiscal.notaas.limite_mensal' => 0]);
-        Nota::factory()->create(['notaas_invoice_id' => 'inv-1']);
+        Nota::factory()->create(['id_no_emissor' => 'inv-1']);
 
         $this->assertSame('Notaas neste mês: 1', $this->contador(User::factory()->create(['papel' => 'admin'])));
     }

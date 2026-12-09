@@ -3,8 +3,11 @@
 Emissor de NFS-e da HelpFlux (notas.helpflux.com.br). Um CNPJ só, o da
 HELPFLUX SOLUCOES EM TECNOLOGIA LTDA (Santa Maria de Jetibá-ES, Simples
 Nacional), e várias origens: a tela (nutrição e desenvolvimento, avulsas) e os
-SaaS pela API (TreinaEdu e Hotel em Dia desde 13/10/2026). Quem assina e fala
-com a prefeitura é a Notaas; o certificado A1 não entra aqui.
+SaaS pela API (TreinaEdu e Hotel em Dia desde 13/10/2026). Dois caminhos até
+a prefeitura, escolhidos por `FISCAL_EMISSOR` e gravados em cada nota
+(`notas.emissor`): a Notaas, que assina por nós, e o Portal Nacional direto
+(desde 12/2026), com o certificado A1 da HelpFlux
+([spec](docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md)).
 
 A fonte da verdade sobre escopo, domínio e contrato da API é
 [a spec](docs/superpowers/specs/2026-08-11-notas-helpflux-design.md). O estado
@@ -29,15 +32,26 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   (nada volta a `processando`, emitida só vai a cancelada, cancelada é
   final) e dispara o retorno ao SaaS. Para anexar PDF e XML sem mexer na
   situação, use `FecharNota::anexarDocumentos`.
-- **Reenviar só com a mesma chave e o mesmo corpo.** Todo envio leva a
-  `Idempotency-Key` de `Nota::chaveDeEnvio()` e o JSON guardado em
-  `corpo_enviado`, os dois gravados antes da requisição. A reconciliação e o
+- **Reenviar só com a mesma chave e o mesmo corpo.** Na Notaas, todo envio
+  leva a `Idempotency-Key` de `Nota::chaveDeEnvio()` e o JSON guardado em
+  `corpo_enviado`; no nacional, a chave é o id da DPS e o corpo é o XML
+  assinado, e o reenvio pergunta antes por `GET /dps/{id}`. Nos dois, chave e
+  corpo são gravados antes da requisição. A reconciliação e o
   "Verificar agora" reenviam a nota que ficou sem resposta pelo
   [ReenviarNota](app/Services/ReenviarNota.php), com a trava da nota, e só a
   que tem chave e menos de `Nota::HORAS_PARA_REENVIO`. Falha que não seja
   recusa da própria nota (5xx, 401, 403, 409, 429, rede) deixa a nota em
   processando. Nunca reenviar sem chave nem emitir de novo uma nota que já
-  tem `notaas_invoice_id`.
+  tem `id_no_emissor` (o invoiceId da Notaas ou a chave de acesso do
+  nacional).
+- **A nota não troca de gateway.** `Emissores::para` usa o `emissor` gravado
+  na criação; consultar, reenviar ou cancelar por outro caminho emitiria a
+  nota duas vezes (cada um tem a sua série de DPS). O falso vence tudo.
+- **O certificado A1 e a senha nunca entram no git, no chat nem em log.**
+  Ficam fora do app no servidor (docs/deploy.md). Os testes geram um
+  autoassinado na hora (`Tests\Concerns\FalaComPortalNacionalDeTeste`), com
+  `Http::preventStrayRequests`; o `nacional:testar` só alcança a produção
+  restrita.
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
@@ -77,14 +91,40 @@ https://docs.notaas.com.br/endpoints antes de ir para o payload
   é `cancelling`.
 - O webhook tenta cinco vezes (até 2 h depois) e não garante a ordem.
 
+## Armadilhas do Portal Nacional (leiaute 1.01)
+
+A Sefin valida pelo XSD e por regras do Anexo I (cópias em
+`resources/nacional/xsd`); a recusa vem síncrona, com código.
+
+- Sem `pAliq` para ME/EPP do Simples com ISS não retido (E0625). Os 2,01%
+  do perfil são para a Notaas, que calcula do lado dela.
+- A assinatura vai sem prefixo (E1228), como última filha da DPS, em C14N
+  inclusivo com RSA-SHA256. A Sefin guarda a DPS reserializada: o digest de
+  uma nota baixada do portal não confere, e isso não é defeito nosso.
+- `dhEmi` sai um minuto antes, no fuso de São Paulo (E0008), e `dCompet`
+  nunca passa da emissão (E0015).
+- O id da DPS é `DPS` + município + `2` + CNPJ + série(5) + número(15). Série
+  00001 a 49999 é de aplicativo próprio (a Notaas usa 01608, o emissor web
+  70000). O número sai de `Sequencia`, um por ambiente.
+- A mesma DPS duas vezes dá E0014: a nota já existe, e `GET /dps/{id}` traz a
+  chave. O reenvio pergunta antes de mandar o mesmo XML de novo.
+- O CNPJ alfanumérico do tomador não cabe no 1.01: essa nota vai pela Notaas
+  (`Emissores::paraNovaNota`) até a migração para o 1.02.
+- O DANFSe sai do ADN (`/danfse/{chave}`), não da Sefin, e pode falhar na
+  hora: a reconciliação vai atrás no primeiro dia.
+- O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
+  pedido sem resposta que não virou evento não chegou: a reconciliação
+  libera o botão Cancelar de novo.
+
 ## Mapa
 
 | onde | o quê |
 |---|---|
 | `app/Services/` | `EmitirNota` (tela e API), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao` |
-| `app/Services/Emissor/` | contrato `Emissor`, `NotaasEmissor`, `EmissorFalso`, `PayloadDaNota` |
-| `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ) |
-| `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar` |
+| `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
+| `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota` |
+| `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado) |
+| `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar` |
 | `routes/console.php` | reconciliação a cada 5 min e `queue:work` a cada minuto (a VPS não tem supervisor) |
 | `resources/views/notas/` | formulário (Alpine: máscaras, busca de CNPJ e CEP) e lista |
 | `deploy/`, `.github/workflows/deploy.yml` | provisionamento, nginx e deploy por SSH |

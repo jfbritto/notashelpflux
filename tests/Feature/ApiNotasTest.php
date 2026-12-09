@@ -123,7 +123,7 @@ class ApiNotasTest extends TestCase
         $this->assertSame('hotelemdia', $nota->origem);
         $this->assertSame('software', $nota->perfil);
         // Enviada ao emissor como a da tela: o id dele ficou gravado.
-        $this->assertSame('fake-'.$nota->id, $nota->notaas_invoice_id);
+        $this->assertSame('fake-'.$nota->id, $nota->id_no_emissor);
         $this->assertSame('11222333000181', $nota->tomador_documento);
         $this->assertSame('29055450', $nota->tomador_cep);
         $this->assertSame('ES', $nota->tomador_uf);

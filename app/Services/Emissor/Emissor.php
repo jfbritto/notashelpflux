@@ -25,7 +25,7 @@ use App\Models\Nota;
  * recusa de um pedido anterior da do pedido atual.
  *
  * CONTRATO ADICIONAL, e ele não é opcional: `enviar()` grava
- * `notas.notaas_invoice_id` com o id que o emissor devolveu. Esse id é o ÚNICO
+ * `notas.id_no_emissor` com o id que o emissor devolveu. Esse id é o ÚNICO
  * elo entre a nossa linha e a nota do emissor. Sem ele o webhook chega e não há
  * como saber de que nota ele fala, e a reconciliação não tem o que consultar.
  * Vale para as duas implementações, inclusive a falsa.

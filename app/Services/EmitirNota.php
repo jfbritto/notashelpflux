@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Nota;
-use App\Services\Emissor\Emissor;
+use App\Services\Emissor\Emissores;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
@@ -16,7 +16,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 class EmitirNota
 {
     public function __construct(
-        private Emissor $emissor,
+        private Emissores $emissores,
         private FecharNota $fecharNota,
     ) {}
 
@@ -36,7 +36,11 @@ class EmitirNota
         }
 
         try {
-            $nota = Nota::create($dados + ['status' => 'processando']);
+            // O gateway fica gravado na nota e não muda mais (Emissores).
+            $nota = Nota::create($dados + [
+                'status' => 'processando',
+                'emissor' => $this->emissores->paraNovaNota($dados),
+            ]);
         } catch (UniqueConstraintViolationException $e) {
             // Duas chamadas com a mesma referência no mesmo instante (o SaaS
             // repetiu depois de um timeout, ou o clique duplo na tela): as
@@ -57,7 +61,7 @@ class EmitirNota
         $trava->get();
 
         try {
-            $this->fecharNota->aplicar($nota, $this->emissor->enviar($nota));
+            $this->fecharNota->aplicar($nota, $this->emissores->para($nota)->enviar($nota));
         } finally {
             $trava->release();
         }

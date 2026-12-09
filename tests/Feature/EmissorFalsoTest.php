@@ -48,7 +48,7 @@ class EmissorFalsoTest extends TestCase
 
         app(Emissor::class)->enviar($nota);
 
-        $this->assertNotNull($nota->fresh()->notaas_invoice_id);
+        $this->assertNotNull($nota->fresh()->id_no_emissor);
     }
 
     public function test_a_proibicao_de_envio_explode_de_proposito(): void

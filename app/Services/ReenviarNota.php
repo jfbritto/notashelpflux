@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Nota;
-use App\Services\Emissor\Emissor;
+use App\Services\Emissor\Emissores;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
 
@@ -24,7 +24,7 @@ class ReenviarNota
     public const SEGUNDOS_DA_TRAVA = 120;
 
     public function __construct(
-        private Emissor $emissor,
+        private Emissores $emissores,
         private FecharNota $fecharNota,
     ) {}
 
@@ -54,7 +54,7 @@ class ReenviarNota
                 return false;
             }
 
-            $this->fecharNota->aplicar($nota, $this->emissor->enviar($nota));
+            $this->fecharNota->aplicar($nota, $this->emissores->para($nota)->enviar($nota));
 
             return true;
         } finally {

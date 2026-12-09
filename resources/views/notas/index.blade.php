@@ -57,6 +57,13 @@
             @error('motivo')
                 <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $message }}</p>
             @enderror
+            {{-- Só para o admin, com o Portal Nacional em uso: o A1 vale um ano
+                 e vence sem barulho (NotaController::avisoDoCertificado). --}}
+            @if($avisoDoCertificado)
+                <p class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-aviso-do-certificado>
+                    {{ $avisoDoCertificado }}
+                </p>
+            @endif
 
             {{-- Filtros de leitura: separar por tipo de serviço e, para o
                  admin, por onde a nota nasceu. Selects enviam sozinhos. --}}
@@ -183,11 +190,11 @@
                                         {{-- Em emissão sem o id do emissor: o envio ficou sem resposta.
                                              Sem este aviso ela parece uma nota normal esperando a
                                              prefeitura, e ninguém confere nada. --}}
-                                        @if($nota->status === 'processando' && ! $nota->notaas_invoice_id)
+                                        @if($nota->status === 'processando' && ! $nota->id_no_emissor)
                                             <p class="mt-1 max-w-sm text-xs text-amber-700">
                                                 {{ $nota->aguardaReenvio()
                                                     ? 'O emissor não confirmou o recebimento. A plataforma tenta de novo sozinha, sem duplicar.'
-                                                    : 'O emissor não confirmou o recebimento. Confira no painel da Notaas antes de emitir de novo.' }}
+                                                    : 'O emissor não confirmou o recebimento. Confira no '.$nota->painelDoEmissor().' antes de emitir de novo.' }}
                                             </p>
                                         @endif
                                         @if($nota->status === 'erro')
@@ -209,7 +216,7 @@
                                                  dia; o botão é para quem não quer esperar. --}}
                                             @php
                                                 $buscarPdf = $nota->status === 'emitida' && ! $nota->cancelamento_solicitado_em
-                                                    && ! $nota->pdf_url && $nota->notaas_invoice_id
+                                                    && ! $nota->pdf_url && $nota->id_no_emissor
                                                     && ($ehAdmin || $nota->origem === 'manual');
                                             @endphp
                                             @if($buscarPdf)

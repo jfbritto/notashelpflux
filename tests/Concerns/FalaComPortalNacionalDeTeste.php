@@ -1,0 +1,104 @@
+<?php
+
+namespace Tests\Concerns;
+
+use App\Services\Emissor\Nacional\DpsNacional;
+use App\Services\Emissor\Nacional\EsquemaNacional;
+use App\Services\Emissor\Nacional\SefinNacional;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * O Portal Nacional dos testes: certificado autoassinado gerado na hora,
+ * endereços que não existem e nenhuma requisição sem resposta simulada.
+ *
+ * Teste que emite nota de verdade é problema fiscal: nada aqui chega perto
+ * da Sefin, nem da produção restrita.
+ */
+trait FalaComPortalNacionalDeTeste
+{
+    /** @var array<string, string> o .pfx de cada CNPJ, gerado uma vez por rodada */
+    private static array $pfxDeTeste = [];
+
+    public const SENHA_DE_TESTE = 'senha-de-teste';
+
+    public const CHAVE_DE_TESTE = '32045592258063432000121000000000000726121234567890';
+
+    protected function ligarPortalNacionalDeTeste(?string $cnpj = null): void
+    {
+        Http::preventStrayRequests();
+
+        config([
+            'fiscal.nacional.ambiente' => 'producao_restrita',
+            'fiscal.nacional.serie' => '00001',
+            'fiscal.nacional.enderecos.producao_restrita' => [
+                'sefin' => 'https://sefin.nacional.test/SefinNacional',
+                'adn' => 'https://adn.nacional.test',
+            ],
+        ]);
+
+        $this->usarCertificadoDeTeste($cnpj ?? (string) config('fiscal.prestador.cnpj'));
+    }
+
+    /** Um e-CNPJ autoassinado, com o CNPJ no fim do nome comum, como os da ICP-Brasil. */
+    protected function usarCertificadoDeTeste(string $cnpj, int $dias = 365): string
+    {
+        $chaveDoCache = $cnpj.':'.$dias;
+
+        if (! isset(self::$pfxDeTeste[$chaveDoCache])) {
+            $chave = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+            $pedido = openssl_csr_new(['commonName' => "EMPRESA DE TESTE VELUNORA LTDA:{$cnpj}", 'countryName' => 'BR'], $chave, ['digest_alg' => 'sha256']);
+            $certificado = openssl_csr_sign($pedido, null, $chave, $dias, ['digest_alg' => 'sha256']);
+            openssl_pkcs12_export($certificado, $pfx, $chave, self::SENHA_DE_TESTE);
+            self::$pfxDeTeste[$chaveDoCache] = $pfx;
+        }
+
+        $arquivo = tempnam(sys_get_temp_dir(), 'pfx-de-teste-');
+        file_put_contents($arquivo, self::$pfxDeTeste[$chaveDoCache]);
+        $this->beforeApplicationDestroyed(fn () => @unlink($arquivo));
+
+        config(['fiscal.nacional.certificado' => $arquivo, 'fiscal.nacional.certificado_senha' => self::SENHA_DE_TESTE]);
+
+        return $arquivo;
+    }
+
+    /** A NFS-e que a Sefin devolve, só com o que lemos dela. */
+    protected function nfseDeTeste(string $chave = self::CHAVE_DE_TESTE, string $numero = '7'): string
+    {
+        return '<?xml version="1.0" encoding="utf-8"?><NFSe xmlns="'.DpsNacional::NAMESPACE.'" versao="1.01">'
+            .'<infNFSe Id="NFS'.$chave.'"><xLocEmi>Santa Maria de Jetibá</xLocEmi><nNFSe>'.$numero.'</nNFSe>'
+            .'<cStat>100</cStat></infNFSe></NFSe>';
+    }
+
+    /** @return array<string, mixed> o corpo do 201 do POST /nfse */
+    protected function respostaDeEmissao(string $chave = self::CHAVE_DE_TESTE, string $numero = '7'): array
+    {
+        return [
+            'tipoAmbiente' => 2,
+            'versaoAplicativo' => 'SefinNacional_1.6.0',
+            'dataHoraProcessamento' => '2026-12-09T10:00:00-03:00',
+            'idDps' => 'DPS...',
+            'chaveAcesso' => $chave,
+            'nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste($chave, $numero)),
+        ];
+    }
+
+    /** @return array<string, mixed> o corpo do 400 do POST /nfse */
+    protected function respostaDeRecusa(string $codigo, string $descricao): array
+    {
+        return [
+            'tipoAmbiente' => 2,
+            'erros' => [['codigo' => $codigo, 'descricao' => $descricao, 'complemento' => null]],
+        ];
+    }
+
+    protected function pdfDeTeste(): string
+    {
+        return "%PDF-1.4\n% DANFSe de teste\n";
+    }
+
+    /** Valida contra o XSD oficial 1.01 e devolve os erros (vazio = válido). */
+    protected function errosDoEsquema(string $xml, string $esquema): array
+    {
+        return EsquemaNacional::erros($xml, $esquema);
+    }
+}

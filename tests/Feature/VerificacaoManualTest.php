@@ -29,7 +29,7 @@ class VerificacaoManualTest extends TestCase
 
     public function test_confirma_emissao_pendente_na_hora(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'emitida', 'numero' => '123']);
 
         $this->actingAs(User::factory()->create())
@@ -41,7 +41,7 @@ class VerificacaoManualTest extends TestCase
 
     public function test_emissao_ainda_sem_desfecho_avisa_e_nao_muda_nada(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
         $this->actingAs(User::factory()->create())
@@ -53,7 +53,7 @@ class VerificacaoManualTest extends TestCase
 
     public function test_recusa_na_emissao_tambem_fecha_na_hora(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'erro', 'erro' => 'E0120 inscricao do prestador']);
 
         $this->actingAs(User::factory()->create())
@@ -66,7 +66,7 @@ class VerificacaoManualTest extends TestCase
     public function test_confirma_cancelamento_pendente_na_hora(): void
     {
         $nota = Nota::factory()->emitida()->create([
-            'notaas_invoice_id' => 'abc-1', 'cancelamento_solicitado_em' => now()->subMinutes(3),
+            'id_no_emissor' => 'abc-1', 'cancelamento_solicitado_em' => now()->subMinutes(3),
         ]);
         EmissorFalso::responderConsultaCom(['status' => 'cancelada']);
 
@@ -80,7 +80,7 @@ class VerificacaoManualTest extends TestCase
     public function test_cancelamento_ainda_sem_desfecho_avisa_e_nao_muda_nada(): void
     {
         $nota = Nota::factory()->emitida()->create([
-            'notaas_invoice_id' => 'abc-1', 'cancelamento_solicitado_em' => now()->subMinutes(3),
+            'id_no_emissor' => 'abc-1', 'cancelamento_solicitado_em' => now()->subMinutes(3),
         ]);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
@@ -98,7 +98,7 @@ class VerificacaoManualTest extends TestCase
     public function test_nota_sem_nada_pendente_e_recusada(): void
     {
         $nota = Nota::factory()->emitida()->create([
-            'notaas_invoice_id' => 'abc-1',
+            'id_no_emissor' => 'abc-1',
             'pdf_url' => 'https://storage.notaas.test/n.pdf',
             'xml_url' => 'https://storage.notaas.test/n.xml',
         ]);
@@ -118,7 +118,7 @@ class VerificacaoManualTest extends TestCase
      */
     public function test_verificacoes_muito_seguidas_sao_bloqueadas(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
         $this->actingAs(User::factory()->create())
@@ -138,7 +138,7 @@ class VerificacaoManualTest extends TestCase
     public function test_emissor_nao_verifica_nota_de_api(): void
     {
         $nota = Nota::factory()->create([
-            'status' => 'processando', 'notaas_invoice_id' => 'abc-1',
+            'status' => 'processando', 'id_no_emissor' => 'abc-1',
             'origem' => 'treinaedu', 'referencia_externa' => 'inv-1',
         ]);
 
@@ -150,7 +150,7 @@ class VerificacaoManualTest extends TestCase
     /** "Buscar PDF": a nota emitida que ficou sem documento. */
     public function test_busca_o_pdf_da_nota_emitida_sem_documento(): void
     {
-        $nota = Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom([
             'status' => 'emitida',
             'pdf_url' => 'https://storage.notaas.test/n.pdf',
@@ -168,7 +168,7 @@ class VerificacaoManualTest extends TestCase
 
     public function test_pdf_ainda_nao_pronto_avisa_e_nao_muda_nada(): void
     {
-        $nota = Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'emitida']);
 
         $this->actingAs(User::factory()->create())

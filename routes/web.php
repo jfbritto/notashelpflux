@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ConsultaController;
+use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\ProfileController;
@@ -30,6 +31,14 @@ Route::get('/dashboard', fn () => redirect()->route('notas.index'))
 Route::post('/webhooks/notaas', [NotaasWebhookController::class, 'handle'])
     ->name('webhooks.notaas')
     ->withoutMiddleware(PreventRequestForgery::class);
+
+// XML e DANFSe das notas do Portal Nacional, que ficam guardados aqui. Sem
+// login e com link assinado sem validade: os SaaS mandam o link por e-mail ao
+// cliente (DocumentosDaNota).
+Route::get('/documentos/{nota}/{tipo}', DocumentoController::class)
+    ->middleware('signed')
+    ->whereIn('tipo', ['pdf', 'xml'])
+    ->name('notas.documento');
 
 Route::middleware('auth')->group(function () {
     Route::get('/notas', [NotaController::class, 'index'])->name('notas.index');
