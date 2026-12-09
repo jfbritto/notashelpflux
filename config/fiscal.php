@@ -52,15 +52,14 @@ return [
         // e no OpenAPI da v2 em 09/12/2026. Na produção o 1.02 fica em /v2 (o
         // /SefinNacional é o 1.01, com fim por anunciar); a produção restrita
         // tem um endereço só, que desde 07/12/2026 aceita só o 1.02. O
-        // DANFSe do ADN é comum às duas versões.
+        // DANFSe não sai de lá: a API dele no ADN está suspensa desde a
+        // NT 008 (03/08/2026), e ele é gerado aqui (Nacional\Danfse).
         'enderecos' => [
             'producao' => [
                 'sefin' => 'https://sefin.nfse.gov.br/v2',
-                'adn' => 'https://adn.nfse.gov.br',
             ],
             'producao_restrita' => [
                 'sefin' => 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional',
-                'adn' => 'https://adn.producaorestrita.nfse.gov.br',
             ],
         ],
         // A lista do admin avisa quando o certificado está para vencer.

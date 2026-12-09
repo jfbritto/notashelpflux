@@ -46,10 +46,13 @@ então o cadastro está ativo.
    fica em processando e a reconciliação reenvia: primeiro pergunta
    `GET /dps/{id}`, e só manda o mesmo XML de novo se a DPS não gerou nota.
 8. **Documentos.** O XML da NFS-e vem na resposta e fica guardado no
-   `storage`. O DANFSe vem do ADN (`GET /danfse/{chave}`); se ele falhar, a
-   nota fica emitida sem PDF e a reconciliação (ou o "Buscar PDF") tenta de
-   novo. Os dois são servidos por uma rota assinada sem validade, porque os
-   SaaS mandam o link por e-mail ao cliente.
+   `storage`. O DANFSe é gerado aqui, do XML (`Nacional/Danfse`, igual ao da
+   Notaas): a API dele no ADN (`GET /danfse/{chave}`) está suspensa desde a
+   NT 008 v1.02 (03/08/2026), o que só se descobriu em 09/12/2026. Sem o
+   XML, a nota fica emitida sem os dois e a reconciliação (ou o "Buscar
+   PDF") busca o XML e gera o PDF. A nota cancelada ganha o PDF de novo com
+   a marca d'água. Os dois são servidos por uma rota assinada sem validade,
+   porque os SaaS mandam o link por e-mail ao cliente.
 9. **Cancelamento** é o evento 101101, assinado, em
    `POST /nfse/{chave}/eventos`. Também é síncrono.
 10. **Certificado A1** num `.pfx` fora do repositório, legível só pelo
@@ -79,11 +82,14 @@ então o cadastro está ativo.
   (`resources/nacional/xsd/1.02`).
 - A produção restrita (homologação, sem validade jurídica) só é usada pelo
   comando manual `nacional:testar`, que se recusa a falar com a produção.
-- Antes de virar `FISCAL_EMISSOR=nacional`: emitir, consultar, baixar o
+- Antes de virar `FISCAL_EMISSOR=nacional`: emitir, consultar, gerar o
   DANFSe e cancelar na produção restrita; depois, a primeira nota real
   comparada campo a campo com o gabarito do portal (CLAUDE.md).
+- O DANFSe é conferido contra o PDF da Notaas para a mesma nota, pixel a
+  pixel (`DanfseTest` e `resources/danfse/README.md`).
 
 ## 5. Fora do escopo
 
-Substituição de NFS-e, DANFSe gerado por nós, tomador
-estrangeiro, gateway por aplicação.
+Substituição de NFS-e, tomador estrangeiro, gateway por aplicação. (O
+DANFSe gerado por nós estava aqui; entrou em 09/12/2026, com a API do ADN
+suspensa.)

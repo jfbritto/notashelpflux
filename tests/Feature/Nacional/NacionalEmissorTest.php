@@ -34,8 +34,6 @@ class NacionalEmissorTest extends TestCase
 
     private const SEFIN = 'sefin.nacional.test/SefinNacional';
 
-    private const ADN = 'adn.nacional.test';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -54,7 +52,6 @@ class NacionalEmissorTest extends TestCase
     {
         $this->portal([
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste(), 200, ['Content-Type' => 'application/pdf']),
         ]);
 
         $nota = $this->emitir();
@@ -66,7 +63,9 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame('7', $nota->numero);
         $this->assertSame(DpsNacional::id('00001', 1), $nota->chave_idempotencia);
         $this->assertSame($this->nfseDeTeste(), Storage::disk('local')->get("nfse/{$nota->id}.xml"));
-        $this->assertSame($this->pdfDeTeste(), Storage::disk('local')->get("nfse/{$nota->id}.pdf"));
+        // O DANFSe sai do XML, aqui: a API do ADN está suspensa (NT 008), e
+        // nenhuma rota dele existe nesta Sefin simulada.
+        $this->assertStringStartsWith('%PDF-1.4', Storage::disk('local')->get("nfse/{$nota->id}.pdf"));
         $this->assertSame(DocumentosDaNota::link($nota, 'pdf'), $nota->pdf_url);
         $this->assertSame(DocumentosDaNota::link($nota, 'xml'), $nota->xml_url);
 
@@ -83,7 +82,6 @@ class NacionalEmissorTest extends TestCase
         $chave = '320455922580634320001210000000000001261200001S8802';
         $this->portal([
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao($chave, '1'), 201),
-            'GET '.self::ADN.'/danfse/'.$chave => Http::response($this->pdfDeTeste()),
         ]);
 
         $nota = $this->emitir();
@@ -106,7 +104,6 @@ class NacionalEmissorTest extends TestCase
                 'codigo_municipio_ibge' => '3205309',
             ]),
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $nota = app(EmitirNota::class)->emitir(Arr::except(Nota::factory()->raw([
@@ -126,7 +123,6 @@ class NacionalEmissorTest extends TestCase
             'POST '.self::SEFIN.'/nfse' => Http::sequence()
                 ->push($this->respostaDeEmissao(), 201)
                 ->push($this->respostaDeEmissao(Str::replaceLast('7890', '7891', self::CHAVE_DE_TESTE), '8'), 201),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $primeira = $this->emitir();
@@ -182,7 +178,6 @@ class NacionalEmissorTest extends TestCase
         $this->portal([
             'GET '.self::SEFIN.'/dps/'.$nota->chave_idempotencia => Http::response(['erro' => ['codigo' => 'E404']], 404),
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $this->assertTrue(app(ReenviarNota::class)->reenviar($nota));
@@ -205,7 +200,6 @@ class NacionalEmissorTest extends TestCase
         $this->portal([
             'GET '.self::SEFIN.'/dps/*' => Http::response(['chaveAcesso' => self::CHAVE_DE_TESTE]),
             'GET '.self::SEFIN.'/nfse/'.self::CHAVE_DE_TESTE => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $this->assertTrue(app(ReenviarNota::class)->reenviar($nota));
@@ -223,7 +217,6 @@ class NacionalEmissorTest extends TestCase
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0014', 'DPS já utilizada'), 400),
             'GET '.self::SEFIN.'/dps/*' => Http::response(['chaveAcesso' => self::CHAVE_DE_TESTE]),
             'GET '.self::SEFIN.'/nfse/*' => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $nota = $this->emitir();
@@ -272,26 +265,31 @@ class NacionalEmissorTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** O DANFSe que falha na emissão fica para a reconciliação, como o PDF atrasado da Notaas. */
-    public function test_danfse_que_falha_vem_depois_pela_reconciliacao(): void
+    /**
+     * Sem o XML não há DANFSe: a nota emitida cuja resposta veio sem o XML (e
+     * cuja consulta falhou) ganha os dois na reconciliação, como o PDF
+     * atrasado da Notaas.
+     */
+    public function test_sem_o_xml_o_danfse_vem_depois_pela_reconciliacao(): void
     {
         $this->portal([
-            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
-            'GET '.self::ADN.'/danfse/*' => Http::response('', 502),
+            'POST '.self::SEFIN.'/nfse' => Http::response(['chaveAcesso' => self::CHAVE_DE_TESTE], 201),
+            'GET '.self::SEFIN.'/nfse/*' => Http::response('', 502),
         ]);
         $nota = $this->emitir();
 
         $this->assertSame('emitida', $nota->status);
-        $this->assertNotNull($nota->xml_url);
+        $this->assertNull($nota->xml_url);
         $this->assertNull($nota->pdf_url);
 
         $this->portal([
             'GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['erro' => ['codigo' => 'E404']], 404),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+            'GET '.self::SEFIN.'/nfse/*' => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
         ]);
         $this->reconciliar();
 
         $this->assertSame(DocumentosDaNota::link($nota, 'pdf'), $nota->refresh()->pdf_url);
+        $this->assertStringStartsWith('%PDF-1.4', Storage::disk('local')->get("nfse/{$nota->id}.pdf"));
         $this->assertSame('emitida', $nota->status);
     }
 
@@ -307,6 +305,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertTrue($resultado['ok']);
         $this->assertSame('cancelada', $nota->refresh()->status);
         $this->assertSame('<evento>ok</evento>', Storage::disk('local')->get("nfse/{$nota->id}.cancelamento.xml"));
+        $this->assertDanfseCancelado($nota);
         Http::assertSent(function (Request $r) {
             $pedido = SefinNacional::descompactar($r['pedidoRegistroEventoXmlGZipB64']);
 
@@ -321,7 +320,6 @@ class NacionalEmissorTest extends TestCase
         $this->portal([
             'POST '.self::SEFIN.'/nfse/*/eventos' => Http::response(['erro' => ['codigo' => 'E0840', 'descricao' => 'Prazo de cancelamento expirado']], 400),
             'GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['erro' => ['codigo' => 'E404']], 404),
-            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $resultado = app(CancelarNota::class)->cancelar($nota, 'Serviço cobrado em duplicidade');
@@ -356,6 +354,7 @@ class NacionalEmissorTest extends TestCase
         $this->reconciliar();
 
         $this->assertSame('cancelada', $nota->refresh()->status);
+        $this->assertDanfseCancelado($nota);
     }
 
     /** O pedido sem resposta que não virou evento não chegou: o botão Cancelar volta. */
@@ -370,6 +369,17 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame('emitida', $nota->status);
         $this->assertNull($nota->cancelamento_solicitado_em);
         $this->assertStringContainsString('não chegou ao Portal Nacional', $nota->cancelamento_recusado);
+    }
+
+    /**
+     * O PDF da nota cancelada é gerado de novo, no mesmo link, com a marca
+     * d'água: a única transparência do DANFSe (ExtGState).
+     */
+    private function assertDanfseCancelado(Nota $nota): void
+    {
+        $pdf = Storage::disk('local')->get("nfse/{$nota->id}.pdf");
+        $this->assertStringStartsWith('%PDF-1.4', $pdf);
+        $this->assertStringContainsString('/ExtGState', $pdf);
     }
 
     /** A rodada da reconciliação, passada a espera dela pelo webhook (30 min). */

@@ -32,7 +32,6 @@ trait FalaComPortalNacionalDeTeste
             'fiscal.nacional.serie' => '00001',
             'fiscal.nacional.enderecos.producao_restrita' => [
                 'sefin' => 'https://sefin.nacional.test/SefinNacional',
-                'adn' => 'https://adn.nacional.test',
             ],
         ]);
 

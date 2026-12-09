@@ -74,18 +74,18 @@ class ComandosNacionalTest extends TestCase
     {
         config([
             'fiscal.nacional.ambiente' => 'producao',
-            'fiscal.nacional.enderecos.producao' => ['sefin' => 'https://sefin.producao.test/SefinNacional', 'adn' => 'https://adn.producao.test'],
+            'fiscal.nacional.enderecos.producao' => ['sefin' => 'https://sefin.producao.test/SefinNacional'],
         ]);
         Http::fake([
             'sefin.nacional.test/SefinNacional/nfse' => Http::response($this->respostaDeEmissao(), 201),
             'sefin.nacional.test/SefinNacional/nfse/*/eventos' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento/>')], 201),
             'sefin.nacional.test/SefinNacional/nfse/*/eventos/101101/1' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento/>')]),
             'sefin.nacional.test/SefinNacional/nfse/*' => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
-            'adn.nacional.test/danfse/*' => Http::response($this->pdfDeTeste()),
         ]);
 
         $this->artisan('nacional:testar')
             ->expectsOutputToContain('NFS-e emitida: nº 7')
+            ->expectsOutputToContain('DANFSe gerado')
             ->expectsOutputToContain('Nota cancelada')
             ->assertSuccessful();
 

@@ -7,16 +7,17 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * A conversa HTTP com a Sefin Nacional e o ADN, e nada mais: quem decide o
- * que cada resposta significa para a nota é o NacionalEmissor.
+ * A conversa HTTP com a Sefin Nacional, e nada mais: quem decide o que cada
+ * resposta significa para a nota é o NacionalEmissor.
  *
  * Contrato conferido na especificação OpenAPI da Sefin (cópia de abril de
  * 2026) e no manual da API do emissor público:
  *   - TLS mútuo com o certificado A1 em toda chamada;
  *   - JSON, com os XML compactados em GZip e em base64
  *     (`dpsXmlGZipB64`, `pedidoRegistroEventoXmlGZipB64`,
- *     `nfseXmlGZipB64`, `eventoXmlGZipB64`);
- *   - o DANFSe saiu da Sefin e mora no ADN (`/danfse/{chave}`).
+ *     `nfseXmlGZipB64`, `eventoXmlGZipB64`).
+ * O DANFSe não vem daqui: a API dele no ADN está suspensa desde a NT 008
+ * (03/08/2026), e ele sai do XML da nota (Danfse\Danfse).
  */
 class SefinNacional
 {
@@ -58,12 +59,6 @@ class SefinNacional
         ]));
     }
 
-    /** GET {adn}/danfse/{chave}: o PDF oficial. */
-    public function danfse(string $chave): Response
-    {
-        return $this->chamar('adn', fn (PendingRequest $http) => $http->accept('application/pdf')->get('/danfse/'.$chave));
-    }
-
     public function tipoDeAmbiente(): int
     {
         return $this->ambiente === 'producao' ? 1 : 2;
@@ -90,7 +85,7 @@ class SefinNacional
      * Toda chamada com o certificado em arquivos temporários, apagados no
      * fim mesmo quando a chamada falha.
      *
-     * @param  'sefin'|'adn'  $servico
+     * @param  'sefin'  $servico
      * @param  callable(PendingRequest): Response  $chamada
      */
     private function chamar(string $servico, callable $chamada): Response
