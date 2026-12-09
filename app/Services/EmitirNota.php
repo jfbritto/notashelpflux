@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Nota;
 use App\Services\Emissor\Emissores;
+use App\Services\Emissor\Nacional\EnderecoDoTomador;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
@@ -18,6 +19,7 @@ class EmitirNota
     public function __construct(
         private Emissores $emissores,
         private FecharNota $fecharNota,
+        private EnderecoDoTomador $enderecoDoTomador,
     ) {}
 
     /**
@@ -33,6 +35,14 @@ class EmitirNota
         // referência é o formulário que enviou (o clique duplo cai aqui).
         if ($existente = $this->existente($dados)) {
             return $existente;
+        }
+
+        // O Portal Nacional exige o endereço inteiro do tomador no software
+        // (E0239): completado pela Receita antes de a nota nascer, e não
+        // depois de uma recusa. Só depois da idempotência: o replay não
+        // consulta ninguém.
+        if (config('fiscal.emissor') === 'nacional' && EnderecoDoTomador::exigido($dados)) {
+            $dados = $this->enderecoDoTomador->completar($dados);
         }
 
         try {

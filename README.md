@@ -55,7 +55,7 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   Três tentativas com espera crescente **só com fila de verdade**
   (`QUEUE_CONNECTION=database`; o agendador roda o `queue:work`). Com
   `sync`, o envio é uma tentativa só, na hora.
-- **Portal Nacional direto**: DPS no leiaute 1.01 validada contra o XSD
+- **Portal Nacional direto**: DPS no leiaute 1.02 (NT 009) validada contra o XSD
   oficial nos testes, assinatura XMLDSig conferida por uma implementação
   independente, reenvio que pergunta pela DPS antes de mandar de novo, e
   cancelamento por evento 101101. Dois comandos de implantação:

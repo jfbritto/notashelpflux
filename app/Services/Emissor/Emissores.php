@@ -3,8 +3,9 @@
 namespace App\Services\Emissor;
 
 use App\Models\Nota;
-use App\Support\Documento;
+use App\Services\Emissor\Nacional\EnderecoDoTomador;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Qual gateway fala com o mundo fiscal por cada nota.
@@ -41,10 +42,14 @@ class Emissores
     /**
      * O gateway de uma nota que vai nascer: o de FISCAL_EMISSOR.
      *
-     * Exceção: o tomador com CNPJ alfanumérico vai pela Notaas enquanto o
-     * nacional estiver no leiaute 1.01, cujo esquema só aceita CNPJ com
-     * dígitos (TSCNPJ). A decisão é tomada aqui, antes do envio, e não depois
-     * de uma recusa.
+     * Exceção: no perfil que exige o endereço do tomador (software e
+     * desenvolvimento), a nota que ficou sem ele mesmo depois de consultar a
+     * Receita (EnderecoDoTomador) vai pela Notaas, que não exige. Pelo portal
+     * seria recusa certa (E0239). A decisão é tomada aqui, antes do envio, e
+     * não depois da recusa.
+     *
+     * Até o leiaute 1.01 o CNPJ alfanumérico do tomador também ia pela
+     * Notaas; o 1.02, em uso desde 09/12/2026, aceita.
      *
      * @param  array<string, mixed>  $dados  colunas da nota
      */
@@ -52,9 +57,13 @@ class Emissores
     {
         $padrao = (string) config('fiscal.emissor');
 
-        if ($padrao === 'nacional'
-            && ($dados['tomador_tipo'] ?? null) === 'pj'
-            && ! ctype_digit(Documento::limpar((string) ($dados['tomador_documento'] ?? '')))) {
+        if ($padrao === 'nacional' && EnderecoDoTomador::exigido($dados) && ! EnderecoDoTomador::completo($dados)) {
+            Log::warning('Nota sem o endereço que o Portal Nacional exige: vai pela Notaas', [
+                'origem' => $dados['origem'] ?? null,
+                'referencia' => $dados['referencia_externa'] ?? null,
+                'perfil' => $dados['perfil'] ?? null,
+            ]);
+
             return 'notaas';
         }
 

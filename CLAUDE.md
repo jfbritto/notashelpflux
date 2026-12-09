@@ -91,10 +91,31 @@ https://docs.notaas.com.br/endpoints antes de ir para o payload
   é `cancelling`.
 - O webhook tenta cinco vezes (até 2 h depois) e não garante a ordem.
 
-## Armadilhas do Portal Nacional (leiaute 1.01)
+## Armadilhas do Portal Nacional (leiaute 1.02)
 
 A Sefin valida pelo XSD e por regras do Anexo I (cópias em
-`resources/nacional/xsd`); a recusa vem síncrona, com código.
+`resources/nacional/xsd`); a recusa vem síncrona, com código. Tudo abaixo
+foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
+
+- O leiaute é o 1.02 (NT 009): a produção restrita só aceita ele desde
+  07/12/2026 (E1235 no atributo `versao`), e na produção ele fica em `/v2`.
+  O 1.01 (`/SefinNacional`) tem fim por anunciar.
+- A chave de acesso do 1.02 tem letras no código final
+  (`…2612` + `00001S880` + `2`). Nada de `\d{50}`: use `[0-9A-Z]{50}`; o
+  número segue nas posições 24 a 36 (`ChaveDeAcesso`).
+- No software e no desenvolvimento (cIndOp 100501) o IBS incide no endereço
+  do tomador, e a DPS sem ele inteiro é recusada (E0239). Com CNPJ, o
+  município precisa ser o do cadastro (E0244). Os SaaS não mandam o IBGE:
+  `EnderecoDoTomador` completa pela Receita na criação, e a nota que ficar
+  sem endereço vai pela Notaas. A nutrição (030101) incide no prestador e
+  dispensa.
+- Mesmo na produção restrita o tomador precisa existir na Receita (E0207,
+  regras 258 e 264) e não pode ser o prestador (260). O `nacional:testar` usa
+  o CNPJ público do Banco do Brasil, com endereço em Brasília.
+- O DANFSe do ADN estava fora em 09/12/2026 (503 na produção, 404 na
+  restrita). A nota sai com o XML e o PDF vem depois (reconciliação no
+  primeiro dia e "Buscar PDF"); conferir com `nacional:testar` antes da
+  virada.
 
 - Sem `pAliq` para ME/EPP do Simples com ISS não retido (E0625). Os 2,01%
   do perfil são para a Notaas, que calcula do lado dela.
@@ -108,8 +129,6 @@ A Sefin valida pelo XSD e por regras do Anexo I (cópias em
   70000). O número sai de `Sequencia`, um por ambiente.
 - A mesma DPS duas vezes dá E0014: a nota já existe, e `GET /dps/{id}` traz a
   chave. O reenvio pergunta antes de mandar o mesmo XML de novo.
-- O CNPJ alfanumérico do tomador não cabe no 1.01: essa nota vai pela Notaas
-  (`Emissores::paraNovaNota`) até a migração para o 1.02.
 - O DANFSe sai do ADN (`/danfse/{chave}`), não da Sefin, e pode falhar na
   hora: a reconciliação vai atrás no primeiro dia.
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
@@ -122,7 +141,8 @@ A Sefin valida pelo XSD e por regras do Anexo I (cópias em
 |---|---|
 | `app/Services/` | `EmitirNota` (tela e API), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao` |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
-| `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota` |
+| `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador` |
+| `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
 | `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado) |
 | `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar` |
 | `routes/console.php` | reconciliação a cada 5 min e `queue:work` a cada minuto (a VPS não tem supervisor) |

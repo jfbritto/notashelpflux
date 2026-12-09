@@ -11,7 +11,11 @@ use DOMElement;
 
 /**
  * A DPS (Declaração de Prestação de Serviço) que a Sefin Nacional transforma
- * em NFS-e, no leiaute 1.01, ainda sem assinatura.
+ * em NFS-e, no leiaute 1.02 (NT 009), ainda sem assinatura.
+ *
+ * Começou no 1.01, mas a produção restrita passou a aceitar só o 1.02 em
+ * 07/12/2026 (recusa E1235 no atributo `versao`, primeiro envio de teste em
+ * 09/12/2026). A produção tem os dois, o 1.01 com fim ainda por anunciar.
  *
  * É o equivalente do PayloadDaNota para o Portal Nacional, montado a partir
  * do mesmo perfil de config/fiscal.php. As regras do Anexo I que pesam aqui
@@ -20,7 +24,7 @@ use DOMElement;
  */
 final class DpsNacional
 {
-    public const VERSAO = '1.01';
+    public const VERSAO = '1.02';
 
     public const NAMESPACE = 'http://www.sped.fazenda.gov.br/nfse';
 
@@ -47,6 +51,18 @@ final class DpsNacional
     }
 
     /**
+     * O endereço do tomador vai inteiro ou não vai: o leiaute exige
+     * município, CEP, logradouro e bairro juntos (o número sai S/N).
+     */
+    public static function temEndereco(?string $ibge, ?string $cep, ?string $logradouro, ?string $bairro): bool
+    {
+        return preg_match('/^\d{7}$/', (string) $ibge) === 1
+            && strlen(preg_replace('/\D/', '', (string) $cep)) === 8
+            && filled($logradouro)
+            && filled($bairro);
+    }
+
+    /**
      * @param  int  $ambiente  1 produção, 2 produção restrita (tpAmb)
      */
     public function montar(Nota $nota, string $serie, int $numero, int $ambiente, CarbonInterface $agora): string
@@ -68,10 +84,13 @@ final class DpsNacional
         $this->filho($inf, 'nDPS', (string) $numero);
         $this->filho($inf, 'dCompet', $this->competencia($nota, $emissao));
         $this->filho($inf, 'tpEmit', '1');
+        // No 1.02 a finalidade e o destinatário saíram do grupo IBS/CBS.
+        $this->filho($inf, 'finNFSe', '0');  // NFS-e regular
         $this->filho($inf, 'cLocEmi', (string) config('fiscal.prestador.codigo_municipio'));
 
         $this->prestador($inf);
         $this->tomador($inf, $nota);
+        $this->filho($inf, 'indDest', '0');  // o destinatário é o próprio tomador
         $this->servico($inf, $nota, $perfil);
         $this->valores($inf, $nota);
         $this->ibsCbs($inf, $perfil);
@@ -131,9 +150,12 @@ final class DpsNacional
 
         // O endereço é opcional na DPS, mas vai inteiro ou não vai: o leiaute
         // exige município, CEP, logradouro, número e bairro juntos. Paciente
-        // PF sem endereço (a nº 26) sai sem ele, como no portal.
+        // PF sem endereço (a nº 26) sai sem ele, como no portal: na nutrição
+        // o IBS incide no estabelecimento do prestador (cIndOp 030101). No
+        // software (100501) incide no endereço do tomador, e a regra 282 do
+        // Anexo I o exige quando há tributação de IBS/CBS.
         $cep = preg_replace('/\D/', '', (string) $nota->tomador_cep);
-        if (filled($nota->tomador_ibge) && strlen($cep) === 8 && filled($nota->tomador_logradouro) && filled($nota->tomador_bairro)) {
+        if (self::temEndereco($nota->tomador_ibge, $nota->tomador_cep, $nota->tomador_logradouro, $nota->tomador_bairro)) {
             $endereco = $this->filho($tomador, 'end');
             $nacional = $this->filho($endereco, 'endNac');
             $this->filho($nacional, 'cMun', (string) $nota->tomador_ibge);
@@ -160,11 +182,12 @@ final class DpsNacional
 
         $codigo = $this->filho($servico, 'cServ');
         $this->filho($codigo, 'cTribNac', $perfil['codigo_tributacao_nacional']);
-        $this->filho($codigo, 'xDescServ', $this->texto($nota->descricao, 2000));
-        // Só dígitos (TSCodNBS). Obrigatório quando vai o grupo IBS/CBS (E0322).
+        // Só dígitos (TSCodNBS). Obrigatório quando vai o grupo IBS/CBS
+        // (E0322). No 1.02 vem antes da descrição.
         if (isset($perfil['nbs'])) {
             $this->filho($codigo, 'cNBS', preg_replace('/\D/', '', $perfil['nbs']));
         }
+        $this->filho($codigo, 'xDescServ', $this->texto($nota->descricao, 2000));
     }
 
     /**
@@ -200,14 +223,15 @@ final class DpsNacional
             return;
         }
 
+        // indFinal é o uso ou consumo pessoal do art. 57 da LC 214 (bem
+        // comprado pela empresa para uso de sócio ou empregado), e não
+        // "consumidor final": 0 também para o paciente pessoa física.
         $grupo = $this->filho($inf, 'IBSCBS');
-        $this->filho($grupo, 'finNFSe', '0');   // NFS-e regular
-        $this->filho($grupo, 'indFinal', '0');  // não é uso ou consumo pessoal
+        $this->filho($grupo, 'indFinal', '0');
         $this->filho($grupo, 'cIndOp', $perfil['ibscbs']['indicador_operacao']);
-        $this->filho($grupo, 'indDest', '0');   // o destinatário é o próprio tomador
-        $situacao = $this->filho($this->filho($this->filho($grupo, 'valores'), 'trib'), 'gIBSCBS');
-        $this->filho($situacao, 'CST', $perfil['ibscbs']['cst']);
-        $this->filho($situacao, 'cClassTrib', $perfil['ibscbs']['classificacao_tributaria']);
+        $tributacao = $this->filho($this->filho($grupo, 'valores'), 'trib');
+        $this->filho($tributacao, 'CST', $perfil['ibscbs']['cst']);
+        $this->filho($tributacao, 'cClassTrib', $perfil['ibscbs']['classificacao_tributaria']);
     }
 
     /**

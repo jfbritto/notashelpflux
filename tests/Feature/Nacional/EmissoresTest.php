@@ -30,12 +30,12 @@ class EmissoresTest extends TestCase
         $this->assertSame('nacional', app(Emissores::class)->paraNovaNota(['tomador_tipo' => 'pf', 'tomador_documento' => '529.982.247-25']));
     }
 
-    /** O leiaute 1.01 do portal só aceita CNPJ com dígitos (TSCNPJ). */
-    public function test_cnpj_alfanumerico_vai_pela_notaas_enquanto_o_portal_esta_no_1_01(): void
+    /** O leiaute 1.02 aceita o CNPJ alfanumérico (IN RFB 2.229/2024). */
+    public function test_cnpj_alfanumerico_tambem_vai_pelo_portal(): void
     {
         config(['fiscal.emissor' => 'nacional']);
 
-        $this->assertSame('notaas', app(Emissores::class)->paraNovaNota(['tomador_tipo' => 'pj', 'tomador_documento' => '12.ABC.345/01DE-35']));
+        $this->assertSame('nacional', app(Emissores::class)->paraNovaNota(['tomador_tipo' => 'pj', 'tomador_documento' => '12.ABC.345/01DE-35']));
     }
 
     /** Trocar de gateway depois de uma falha emitiria a nota duas vezes. */
