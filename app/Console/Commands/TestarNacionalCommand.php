@@ -62,7 +62,7 @@ class TestarNacionalCommand extends Command
         }
 
         try {
-            $certificado = Certificado::doConfig();
+            $certificado = Certificado::ativo();
         } catch (CertificadoIndisponivel $e) {
             $this->error($e->getMessage());
 

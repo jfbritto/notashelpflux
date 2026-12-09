@@ -2,7 +2,10 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Models\CertificadoA1;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 
 /**
@@ -15,6 +18,9 @@ use Illuminate\Support\Str;
  */
 final class Certificado
 {
+    /** O enviado pela tela, quando é ele o em uso; nulo para o do .env. */
+    private ?CertificadoA1 $registro = null;
+
     /**
      * @param  array<string, mixed>  $dados  openssl_x509_parse
      * @param  list<string>  $cadeia  as autoridades intermediárias do .pfx, em PEM
@@ -25,6 +31,56 @@ final class Certificado
         private readonly array $dados,
         private readonly array $cadeia = [],
     ) {}
+
+    /**
+     * O certificado em uso: o enviado pela tela do admin (CertificadoA1,
+     * desde 09/12/2026) ou, sem ele, o arquivo do .env. Com o da tela, o do
+     * .env não é mais lido.
+     */
+    public static function ativo(): self
+    {
+        $registro = self::registroEmUso();
+
+        if ($registro === null) {
+            return self::doConfig();
+        }
+
+        try {
+            $pfx = base64_decode((string) $registro->pfx, true);
+            $senha = (string) $registro->senha;
+        } catch (DecryptException) {
+            throw new CertificadoIndisponivel('O certificado guardado não pôde ser decifrado: a APP_KEY do servidor mudou. Envie o certificado de novo na aba Certificado.');
+        }
+
+        $certificado = self::doPfx((string) $pfx, $senha);
+        $certificado->registro = $registro;
+
+        return $certificado;
+    }
+
+    /** Há certificado para o Portal Nacional, da tela ou do .env (sem abrir o arquivo). */
+    public static function configurado(): bool
+    {
+        return self::registroEmUso() !== null || filled(config('fiscal.nacional.certificado'));
+    }
+
+    /** O enviado pela tela que está em uso, se houver. */
+    public static function registroEmUso(): ?CertificadoA1
+    {
+        try {
+            return CertificadoA1::emUso()->latest('id')->first();
+        } catch (QueryException) {
+            // Sem banco, ou antes da migração: o nacional:testar roda assim
+            // num Mac (PR #24). Aí vale o do .env.
+            return null;
+        }
+    }
+
+    /** O registro da tela, quando ele é a origem deste certificado. */
+    public function registro(): ?CertificadoA1
+    {
+        return $this->registro;
+    }
 
     /** O do .env (NACIONAL_CERTIFICADO e NACIONAL_CERTIFICADO_SENHA). */
     public static function doConfig(): self
@@ -46,17 +102,25 @@ final class Certificado
     {
         if (! openssl_pkcs12_read($pfx, $partes, $senha)) {
             // O texto do OpenSSL não traz a senha. "unsupported" é o .pfx
-            // cifrado com algoritmo antigo (RC2), que o OpenSSL 3 só lê com o
-            // provedor legado: reexporte com `openssl pkcs12 -legacy`.
+            // cifrado com algoritmo antigo (RC2), que o OpenSSL 3 do PHP não
+            // lê, e muita autoridade certificadora ainda entrega assim. A
+            // linha de comando lê com -legacy (PfxLegado). Senha errada dá
+            // "mac verify failure" e não chega lá.
             $erros = [];
             while ($erro = openssl_error_string()) {
                 $erros[] = $erro;
             }
+            $erros = implode(' ', $erros);
 
-            throw new CertificadoIndisponivel(
-                'Não foi possível abrir o certificado A1: senha errada ou .pfx em formato antigo. '
-                .Str::limit(implode(' ', $erros), 300)
-            );
+            $partes = str_contains($erros, 'unsupported') ? PfxLegado::ler($pfx, $senha) : null;
+
+            if ($partes === null) {
+                throw new CertificadoIndisponivel(
+                    str_contains($erros, 'mac verify failure')
+                        ? 'Não foi possível abrir o certificado A1: a senha não confere.'
+                        : 'Não foi possível abrir o certificado A1: senha errada ou .pfx em formato que o servidor não lê. '.Str::limit($erros, 300)
+                );
+            }
         }
 
         $certificado = openssl_x509_read($partes['cert']);
@@ -88,6 +152,43 @@ final class Certificado
     public function validoAte(): CarbonImmutable
     {
         return CarbonImmutable::createFromTimestamp((int) ($this->dados['validTo_time_t'] ?? 0));
+    }
+
+    public function validoDesde(): CarbonImmutable
+    {
+        return CarbonImmutable::createFromTimestamp((int) ($this->dados['validFrom_time_t'] ?? 0));
+    }
+
+    /** A autoridade certificadora que emitiu (o nome comum dela). */
+    public function emitidoPor(): ?string
+    {
+        return isset($this->dados['issuer']['CN']) ? (string) $this->dados['issuer']['CN'] : null;
+    }
+
+    /** SHA-256 do certificado, em hexadecimal: o que separa um do outro. */
+    public function impressaoDigital(): string
+    {
+        return (string) openssl_x509_fingerprint($this->certificado, 'sha256');
+    }
+
+    /** Dias inteiros até vencer; negativo depois do vencimento. */
+    public function diasParaVencer(): int
+    {
+        return (int) floor(now()->diffInDays($this->validoAte(), false));
+    }
+
+    /**
+     * O .pfx de novo, com a mesma senha, no formato atual (AES-256): é o que
+     * se guarda. O .pfx antigo enviado pela tela passa a ser lido sem a
+     * linha de comando.
+     */
+    public function comoPfx(string $senha): string
+    {
+        if (! openssl_pkcs12_export($this->certificado, $pfx, $this->chave, $senha, ['extracerts' => $this->cadeia])) {
+            throw new CertificadoIndisponivel('O OpenSSL não conseguiu regravar o certificado A1.');
+        }
+
+        return $pfx;
     }
 
     public function vencido(): bool

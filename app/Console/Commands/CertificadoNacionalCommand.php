@@ -24,7 +24,7 @@ class CertificadoNacionalCommand extends Command
     public function handle(): int
     {
         try {
-            $certificado = Certificado::doConfig();
+            $certificado = Certificado::ativo();
         } catch (CertificadoIndisponivel $e) {
             $this->error($e->getMessage());
 
@@ -33,9 +33,13 @@ class CertificadoNacionalCommand extends Command
 
         $prestador = (string) config('fiscal.prestador.cnpj');
         $doPrestador = $certificado->cnpj() === $prestador;
-        $dias = (int) floor(now()->diffInDays($certificado->validoAte(), false));
+        $dias = $certificado->diasParaVencer();
+        $registro = $certificado->registro();
 
         $this->table(['', ''], [
+            ['Origem', $registro
+                ? 'aba Certificado, enviado em '.$registro->created_at->setTimezone('America/Sao_Paulo')->format('d/m/Y H:i').($registro->enviadoPor ? ' por '.$registro->enviadoPor->name : '')
+                : 'arquivo do .env (NACIONAL_CERTIFICADO)'],
             ['Titular', $certificado->titular()],
             ['CNPJ', ($certificado->cnpj() ?? 'não encontrado no nome').($doPrestador ? ' (o do prestador)' : ' (NÃO é o do prestador '.$prestador.')')],
             ['Válido até', $certificado->validoAte()->setTimezone('America/Sao_Paulo')->format('d/m/Y H:i').($dias >= 0 ? " (faltam {$dias} dias)" : ' (VENCIDO)')],
@@ -51,7 +55,7 @@ class CertificadoNacionalCommand extends Command
         }
 
         if ($dias <= (int) config('fiscal.nacional.dias_de_aviso_do_certificado')) {
-            $this->warn("Faltam {$dias} dias: renove o certificado e troque o .pfx antes do vencimento.");
+            $this->warn("Faltam {$dias} dias: renove o certificado e envie o novo na aba Certificado antes do vencimento.");
         }
 
         return self::SUCCESS;

@@ -218,7 +218,15 @@ da API e as da emissora seguem pela Notaas. Com o certificado configurado, o
 admin já pode escolher o portal na emissão manual, nota a nota. A virada é só
 no `.env`, nesta ordem, feita pelo João.
 
-1. **O certificado no servidor**, fora do app e do git. O `deploy` lê (a
+Desde 09/12/2026 o certificado entra pela **aba Certificado** (admin, com a
+senha do login confirmada): ela confere o arquivo, a senha, o CNPJ, a
+validade e a conexão com a Sefin antes de trocar, e guarda o .pfx e a senha
+cifrados no banco (tabela `certificados_a1`, com o `APP_KEY`). Quando há um
+enviado pela aba, ele vale; o arquivo do passo 1 e as duas primeiras linhas
+do passo 2 ficam só como alternativa (sem banco, ou antes da primeira troca
+pela aba). Ver "O certificado pela aba", logo abaixo.
+
+1. **O certificado no servidor** (só se não for pela aba), fora do app e do git. O `deploy` lê (a
    reconciliação roda no cron dele) e o php-fpm lê pelo grupo `www-data`.
    Fora de `storage/`, porque o script de deploy faz `chmod -R g+w storage`:
 
@@ -232,9 +240,12 @@ no `.env`, nesta ordem, feita pelo João.
    ```
 
    Se o `nacional:certificado` disser "formato antigo", é o .pfx cifrado com
-   RC2, que o OpenSSL 3 só abre no modo legado. Reexporte no Mac antes de
-   subir: `openssl pkcs12 -legacy -in velho.pfx -nodes -out a1.pem`, depois
-   `openssl pkcs12 -export -in a1.pem -out novo.pfx` e `rm -P a1.pem`.
+   RC2, que o OpenSSL 3 do PHP não abre. Desde 09/12/2026 o app tenta pelo
+   `openssl pkcs12 -legacy` da linha de comando (o do Ubuntu 22.04 lê;
+   `NACIONAL_OPENSSL` aponta outro binário). Se nem assim, reexporte no Mac:
+   `openssl pkcs12 -legacy -in velho.pfx -nodes -out a1.pem`, depois
+   `openssl pkcs12 -export -in a1.pem -out novo.pfx` e `rm -P a1.pem`. Pela
+   aba, a conversão é automática.
 
 2. **O `.env`**, editado no servidor (a senha nunca passa pelo chat nem por
    commit):
@@ -287,9 +298,9 @@ Depois da virada:
   das 03:00 é só do banco; se os arquivos se perderem, a chave de acesso
   traz o XML de volta da Sefin, e o DANFSe é gerado dele de novo. **Trocar
   o `APP_KEY` quebra os links já enviados aos clientes.**
-- O certificado A1 vale um ano. O admin vê o aviso na lista 30 dias antes;
-  a troca é refazer o passo 1 com o arquivo novo (a senha muda junto, se
-  mudar) e rodar `nacional:certificado`. O aviso some em até uma hora.
+- O certificado A1 vale um ano. A troca é pela aba Certificado (abaixo).
+  Pelo arquivo, é refazer o passo 1 com o novo (a senha muda junto, se
+  mudar) e rodar `nacional:certificado`; o aviso some em até uma hora.
 - O contador "Notaas neste mês" passa a contar só as notas que foram pela
   Notaas.
 - Nota de software ou desenvolvimento precisa do endereço inteiro do tomador
@@ -298,6 +309,51 @@ Depois da virada:
   A nota que ainda assim ficar sem endereço vai pela Notaas, com um aviso no
   log (`laravel.log`, "vai pela Notaas"), então a Notaas continua ligada.
 - A produção usa o leiaute 1.02 em `https://sefin.nfse.gov.br/v2`.
+
+
+### O certificado pela aba (09/12/2026)
+
+A aba **Certificado** (só admin, e pede a senha do login de novo a cada
+3 horas) mostra o certificado em uso, de onde ele vem (aba ou arquivo do
+`.env`), a validade e a impressão digital, e tem o botão "Conferir com a
+Sefin" (uma consulta, sem emitir nada). Para trocar, envie o .pfx ou .p12
+com a senha. Antes de o novo entrar, nesta ordem:
+
+1. a senha abre o arquivo (o formato antigo, RC2, é convertido);
+2. o CNPJ é o do prestador (`FISCAL_CNPJ`, o da HelpFlux);
+3. já começou a valer e não venceu;
+4. não é o mesmo em uso e não vence antes dele (para não subir o antigo);
+5. a Sefin do ambiente configurado aceita a conexão com ele.
+
+Qualquer recusa deixa o atual em uso. Na troca, o .pfx (reexportado em
+AES-256) e a senha vão cifrados para `certificados_a1`; o anterior perde o
+arquivo e a senha e fica só no histórico (titular, validade, quem enviou).
+A senha nunca volta ao formulário nem vai para log.
+
+Cuidados:
+
+- **O `APP_KEY` cifra o certificado.** Trocá-lo deixa o guardado ilegível
+  (a aba e o aviso dizem isso) e quebra os links de documento. Se precisar
+  trocar, envie o certificado de novo pela aba logo depois.
+- Depois da primeira troca pela aba, `NACIONAL_CERTIFICADO`,
+  `NACIONAL_CERTIFICADO_SENHA` e o arquivo em `/var/lib/notas` podem sair
+  (`shred -u` no arquivo e `config:cache`). Enquanto ficarem, valem só se o
+  banco cair.
+- O backup off-site das 03:00 leva o certificado cifrado; sem o `APP_KEY`
+  (que está só no `.env` do servidor) ele não abre.
+
+**Avisos.** A partir de 30 dias antes do vencimento
+(`dias_de_aviso_do_certificado` em `config/fiscal.php`), todo admin vê uma faixa no topo de
+todas as telas (vermelha na última semana, vencido ou com problema) e um
+ponto na aba. O `nacional:avisar-certificado` roda às 08:00 de Brasília e
+manda e-mail aos admins a 30, 15, 7, 3, 2 e 1 dia e no dia do vencimento,
+toda semana depois de vencido e todo dia se o certificado não abrir.
+**O e-mail depende do `MAIL_*` do `.env`**: com `MAIL_MAILER=log` (o padrão)
+nada sai, e a aba avisa. Para conferir a entrega, como `deploy`:
+
+```bash
+php artisan nacional:avisar-certificado --testar
+```
 
 ## Ligar um SaaS à API
 

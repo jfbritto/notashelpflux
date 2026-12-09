@@ -3,6 +3,7 @@
 namespace App\Services\Emissor;
 
 use App\Models\Nota;
+use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\EnderecoDoTomador;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
@@ -32,7 +33,8 @@ class Emissores
     /**
      * Os gateways que o admin pode escolher na emissão manual (09/12/2026),
      * com o rótulo de cada um. A Notaas sempre; o Portal Nacional só com o
-     * certificado A1 configurado, porque sem ele a nota sairia com erro.
+     * certificado A1 configurado (na aba Certificado ou no .env), porque sem
+     * ele a nota sairia com erro.
      *
      * @return array<string, string>
      */
@@ -40,7 +42,7 @@ class Emissores
     {
         return array_filter(
             ['notaas' => self::ROTULOS['notaas'], 'nacional' => self::ROTULOS['nacional']],
-            fn (string $gateway) => $gateway !== 'nacional' || filled(config('fiscal.nacional.certificado')),
+            fn (string $gateway) => $gateway !== 'nacional' || Certificado::configurado(),
             ARRAY_FILTER_USE_KEY,
         );
     }

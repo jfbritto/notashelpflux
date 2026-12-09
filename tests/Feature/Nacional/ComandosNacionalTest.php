@@ -113,7 +113,7 @@ class ComandosNacionalTest extends TestCase
         config(['fiscal.emissor' => 'nacional']);
         $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
 
-        $this->assertStringContainsString('Renove e troque o .pfx', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
+        $this->assertStringContainsString('Envie o novo na aba Certificado', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
         $this->assertNull($this->avisoNaLista(User::factory()->create()));
     }
 
@@ -123,7 +123,7 @@ class ComandosNacionalTest extends TestCase
         config(['fiscal.emissor' => 'notaas']);
         $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
 
-        $this->assertStringContainsString('Renove e troque o .pfx', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
+        $this->assertStringContainsString('Envie o novo na aba Certificado', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
     }
 
     public function test_sem_aviso_com_certificado_folgado_ou_sem_o_nacional_em_uso(): void

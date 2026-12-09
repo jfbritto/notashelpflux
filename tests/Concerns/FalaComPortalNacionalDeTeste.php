@@ -41,6 +41,22 @@ trait FalaComPortalNacionalDeTeste
     /** Um e-CNPJ autoassinado, com o CNPJ no fim do nome comum, como os da ICP-Brasil. */
     protected function usarCertificadoDeTeste(string $cnpj, int $dias = 365): string
     {
+        $arquivo = tempnam(sys_get_temp_dir(), 'pfx-de-teste-');
+        file_put_contents($arquivo, $this->pfxDeTeste($cnpj, $dias));
+        $this->beforeApplicationDestroyed(fn () => @unlink($arquivo));
+
+        config(['fiscal.nacional.certificado' => $arquivo, 'fiscal.nacional.certificado_senha' => self::SENHA_DE_TESTE]);
+
+        return $arquivo;
+    }
+
+    /**
+     * O .pfx de um e-CNPJ autoassinado, em memória, com SENHA_DE_TESTE ou a
+     * senha pedida. A chave RSA custa: o de cada CNPJ e validade é gerado uma
+     * vez por rodada.
+     */
+    protected function pfxDeTeste(string $cnpj, int $dias = 365, string $senha = self::SENHA_DE_TESTE): string
+    {
         $chaveDoCache = $cnpj.':'.$dias;
 
         if (! isset(self::$pfxDeTeste[$chaveDoCache])) {
@@ -51,13 +67,14 @@ trait FalaComPortalNacionalDeTeste
             self::$pfxDeTeste[$chaveDoCache] = $pfx;
         }
 
-        $arquivo = tempnam(sys_get_temp_dir(), 'pfx-de-teste-');
-        file_put_contents($arquivo, self::$pfxDeTeste[$chaveDoCache]);
-        $this->beforeApplicationDestroyed(fn () => @unlink($arquivo));
+        if ($senha === self::SENHA_DE_TESTE) {
+            return self::$pfxDeTeste[$chaveDoCache];
+        }
 
-        config(['fiscal.nacional.certificado' => $arquivo, 'fiscal.nacional.certificado_senha' => self::SENHA_DE_TESTE]);
+        openssl_pkcs12_read(self::$pfxDeTeste[$chaveDoCache], $partes, self::SENHA_DE_TESTE);
+        openssl_pkcs12_export($partes['cert'], $pfx, $partes['pkey'], $senha);
 
-        return $arquivo;
+        return $pfx;
     }
 
     /** A NFS-e que a Sefin devolve, só com o que lemos dela. */

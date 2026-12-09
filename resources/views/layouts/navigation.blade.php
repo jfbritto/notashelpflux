@@ -16,6 +16,15 @@
                     <x-nav-link :href="route('notas.index')" :active="request()->routeIs('notas.*')">
                         Notas fiscais
                     </x-nav-link>
+                    @can('admin')
+                        <x-nav-link :href="route('certificado.index')" :active="request()->routeIs('certificado.*')">
+                            Certificado
+                            @if(\App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache())
+                                {{-- O mesmo aviso da faixa, para quem já está na aba. --}}
+                                <span class="ml-1.5 h-2 w-2 rounded-full bg-amber-400" aria-label="pede atenção"></span>
+                            @endif
+                        </x-nav-link>
+                    @endcan
                 </div>
             </div>
 
@@ -72,6 +81,11 @@
             <x-responsive-nav-link :href="route('notas.index')" :active="request()->routeIs('notas.*')">
                 Notas fiscais
             </x-responsive-nav-link>
+            @can('admin')
+                <x-responsive-nav-link :href="route('certificado.index')" :active="request()->routeIs('certificado.*')">
+                    Certificado
+                </x-responsive-nav-link>
+            @endcan
         </div>
 
         <!-- Responsive Settings Options -->

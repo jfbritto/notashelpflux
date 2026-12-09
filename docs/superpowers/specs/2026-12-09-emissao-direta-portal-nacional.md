@@ -58,10 +58,17 @@ então o cadastro está ativo.
    porque os SaaS mandam o link por e-mail ao cliente.
 9. **Cancelamento** é o evento 101101, assinado, em
    `POST /nfse/{chave}/eventos`. Também é síncrono.
-10. **Certificado A1** num `.pfx` fora do repositório, legível só pelo
-    usuário do app; a senha no `.env` (`NACIONAL_CERTIFICADO_SENHA`). Ele
-    assina o XML e autentica a conexão (TLS mútuo). A lista do admin avisa a
-    partir de 30 dias do vencimento.
+10. **Certificado A1.** Ele assina o XML e autentica a conexão (TLS mútuo).
+    Começou num `.pfx` fora do repositório, com a senha no `.env`. Desde
+    09/12/2026 o João o troca pela aba Certificado, sem terminal: o usuário
+    do php-fpm não escreve no `.env` nem em `/var/lib/notas`, então o .pfx
+    (reexportado em AES-256) e a senha vão cifrados com o `APP_KEY` para
+    `certificados_a1`, e o backup do banco leva só o cifrado. Antes de
+    trocar, a aba confere senha, CNPJ, validade, que o novo não vence antes
+    do atual e uma consulta à Sefin com ele; o RC2 que o OpenSSL 3 do PHP
+    recusa é lido pelo `openssl -legacy` da linha de comando. O arquivo do
+    `.env` fica como alternativa. A partir de 30 dias do vencimento, faixa
+    em todas as telas do admin e e-mail diário nos dias marcados.
 11. **O contador do plano da Notaas** conta só as notas da Notaas.
 
 ## 3. A DPS (regras do Anexo I que pesam aqui)

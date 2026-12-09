@@ -35,6 +35,21 @@
                 @endisset
             </div>
 
+            {{-- O certificado A1 vencendo, vencido ou com problema, em todas as
+                 telas do admin (SituacaoDoCertificado). Na própria aba não:
+                 lá a situação já está no topo. --}}
+            @can('admin')
+                @php $avisoDoCertificado = request()->routeIs('certificado.*') ? null : \App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache(); @endphp
+                @if($avisoDoCertificado)
+                    <div class="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+                        <p class="rounded-lg border px-4 py-3 text-sm {{ $avisoDoCertificado['grave'] ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}" data-aviso-do-certificado>
+                            {{ $avisoDoCertificado['texto'] }}
+                            <a href="{{ route('certificado.index') }}" class="ml-1 whitespace-nowrap font-semibold underline">Abrir a aba Certificado</a>
+                        </p>
+                    </div>
+                @endif
+            @endcan
+
             <!-- Page Content -->
             <main>
                 {{ $slot }}

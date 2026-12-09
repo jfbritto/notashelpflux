@@ -387,7 +387,7 @@ class NacionalEmissor implements Emissor
             return $this->sefin;
         }
 
-        $certificado = $this->certificado = Certificado::doConfig();
+        $certificado = $this->certificado = Certificado::ativo();
 
         if ($certificado->vencido()) {
             throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');

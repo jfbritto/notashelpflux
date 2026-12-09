@@ -62,8 +62,11 @@ return [
                 'sefin' => 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional',
             ],
         ],
-        // A lista do admin avisa quando o certificado está para vencer.
+        // A faixa do admin avisa quando o certificado está para vencer, e o
+        // e-mail sai a partir daí (AvisarCertificadoCommand).
         'dias_de_aviso_do_certificado' => 30,
+        // A linha de comando que lê o .pfx em formato antigo (PfxLegado).
+        'openssl' => env('NACIONAL_OPENSSL', 'openssl'),
     ],
 
     /*
