@@ -3,6 +3,7 @@
 namespace Tests\Feature\Nacional;
 
 use App\Models\Nota;
+use App\Models\User;
 use App\Services\CancelarNota;
 use App\Services\Emissor\Nacional\DocumentosDaNota;
 use App\Services\Emissor\Nacional\DpsNacional;
@@ -144,6 +145,66 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame('erro', $nota->status);
         $this->assertSame('E0625: Alíquota não deve ser informada', $nota->erro);
         $this->assertNull($nota->id_no_emissor);
+    }
+
+    /**
+     * Na emissão manual, o admin escolhe o gateway (09/12/2026): com a
+     * produção ainda na Notaas, a nota escolhida para o portal vai por ele,
+     * fica gravada assim e sai autorizada na hora.
+     */
+    public function test_o_admin_escolhe_o_portal_nacional_na_tela(): void
+    {
+        config(['fiscal.emissor' => 'notaas']);
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+        ]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional']))
+            ->assertRedirect(route('notas.index'))
+            ->assertSessionHas('sucesso', 'Nota emitida (Portal Nacional).');
+
+        $nota = Nota::sole();
+        $this->assertSame('nacional', $nota->emissor);
+        $this->assertSame('emitida', $nota->status);
+    }
+
+    /** A recusa abre a lista nas não emitidas, onde a nota está. */
+    public function test_a_recusa_na_tela_abre_a_lista_nas_nao_emitidas(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0625', 'Alíquota não deve ser informada'), 400),
+        ]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional']))
+            ->assertRedirect(route('notas.index', ['situacao' => 'erro']))
+            ->assertSessionHas('sucesso', 'O emissor recusou a nota: E0625: Alíquota não deve ser informada');
+    }
+
+    /**
+     * Escolhido o portal, o desenvolvimento sem endereço do tomador é
+     * recusado na validação (E0239 seria certa), e não desviado em silêncio
+     * para a Notaas. Nada sai.
+     */
+    public function test_o_portal_escolhido_sem_endereco_e_recusado_na_tela(): void
+    {
+        config(['fiscal.emissor' => 'notaas']);
+        $this->portal([]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario([
+                'emissor' => 'nacional',
+                'perfil' => 'desenvolvimento',
+                'tomador_cep' => '',
+                'tomador_logradouro' => '',
+                'tomador_bairro' => '',
+                'tomador_ibge' => '',
+            ]))
+            ->assertSessionHasErrors(['tomador_cep', 'tomador_logradouro', 'tomador_bairro', 'tomador_ibge']);
+
+        $this->assertSame(0, Nota::count());
+        Http::assertNothingSent();
     }
 
     /**
@@ -387,6 +448,16 @@ class NacionalEmissorTest extends TestCase
     {
         $this->travel(31)->minutes();
         $this->artisan('notas:reconciliar')->assertSuccessful();
+    }
+
+    /** @return array<string, mixed> o formulário da emissão manual */
+    private function formulario(array $extra = []): array
+    {
+        return array_merge(Arr::only(Nota::factory()->raw(), [
+            'perfil', 'tomador_tipo', 'tomador_documento', 'tomador_nome', 'tomador_email', 'tomador_cep',
+            'tomador_logradouro', 'tomador_numero', 'tomador_bairro', 'tomador_cidade', 'tomador_uf',
+            'tomador_ibge', 'local_prestacao_nome', 'local_prestacao_ibge', 'descricao', 'valor',
+        ]), $extra);
     }
 
     private function emitir(): Nota

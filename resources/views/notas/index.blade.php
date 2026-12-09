@@ -40,6 +40,7 @@
             isset($marcas[$chave]) ? asset('img/origens/'.$marcas[$chave]['icone']) : null,
         ]])->all();
         $ehAdmin = auth()->user()->ehAdmin();
+        $filtrando = request()->hasAny(['perfil', 'origem']) || $situacao !== '';
     @endphp
 
     <div class="py-8" x-data="{ cancelando: null, clienteDaNota: '' }">
@@ -65,9 +66,18 @@
                 </p>
             @endif
 
-            {{-- Filtros de leitura: separar por tipo de serviço e, para o
-                 admin, por onde a nota nasceu. Selects enviam sozinhos. --}}
+            {{-- Filtros de leitura: separar por situação, por tipo de serviço
+                 e, para o admin, por onde a nota nasceu. Selects enviam
+                 sozinhos. A situação padrão esconde as recusadas e as
+                 canceladas (NotaController::SITUACOES). --}}
             <form method="GET" action="{{ route('notas.index') }}" class="mb-4 flex flex-wrap items-center gap-3">
+                <select name="situacao" onchange="this.form.submit()" aria-label="Situação"
+                        class="rounded-lg border-gray-300 text-sm focus:border-emerald-500 focus:ring-emerald-500">
+                    @foreach(\App\Http\Controllers\NotaController::SITUACOES as $chave => [$rotuloDaSituacao])
+                        <option value="{{ $chave }}" @selected($situacao === $chave)>{{ $rotuloDaSituacao }}</option>
+                    @endforeach
+                </select>
+
                 <select name="perfil" onchange="this.form.submit()"
                         class="rounded-lg border-gray-300 text-sm focus:border-emerald-500 focus:ring-emerald-500">
                     <option value="">Todos os serviços</option>
@@ -86,7 +96,7 @@
                     </select>
                 @endif
 
-                @if(request()->hasAny(['perfil', 'origem']))
+                @if($filtrando)
                     <a href="{{ route('notas.index') }}" class="text-xs text-gray-500 hover:text-gray-700">Limpar filtros</a>
                 @endif
 
@@ -120,6 +130,9 @@
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Cliente</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Serviço</th>
                                 <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Valor</th>
+                                @if($ehAdmin)
+                                    <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Emissor</th>
+                                @endif
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Situação</th>
                                 <th class="whitespace-nowrap px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Documentos</th>
                                 <th class="px-6 py-3"></th>
@@ -158,6 +171,11 @@
                                         </span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 font-semibold text-gray-800">R$ {{ number_format($nota->valor, 2, ',', '.') }}</td>
+                                    {{-- O gateway gravado na criação, que a nota não troca mais
+                                         (Emissores). Só o admin, que é quem escolhe. --}}
+                                    @if($ehAdmin)
+                                        <td class="whitespace-nowrap px-6 py-4 text-xs text-gray-600" data-emissor="{{ $nota->emissor }}">{{ $nota->rotuloDoEmissor() }}</td>
+                                    @endif
                                     <td class="px-6 py-4">
                                         {{-- As quatro situações aparecem como são. Nota recusada não pode
                                              se passar por pendente: no TreinaEdu isso escondeu uma nota
@@ -254,14 +272,14 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="px-6 py-12 text-center">
+                                    <td colspan="{{ $ehAdmin ? 8 : 7 }}" class="px-6 py-12 text-center">
                                         <span class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-900">
                                             <x-simbolo-da-nota class="h-9 w-9" />
                                         </span>
                                         <p class="text-sm font-medium text-gray-500">
-                                            {{ request()->hasAny(['perfil', 'origem']) ? 'Nenhuma nota com esses filtros.' : 'Nenhuma nota ainda.' }}
+                                            {{ $filtrando ? 'Nenhuma nota com esses filtros.' : 'Nenhuma nota emitida ainda.' }}
                                         </p>
-                                        @unless(request()->hasAny(['perfil', 'origem']))
+                                        @unless($filtrando)
                                             <p class="mt-1 text-xs text-gray-400">Emita a primeira pelo botão acima.</p>
                                         @endunless
                                     </td>

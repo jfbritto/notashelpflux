@@ -14,7 +14,11 @@
                 'rotulo' => $p['rotulo'],
                 'descricao' => $p['descricao_padrao'],
                 'localNoPrestador' => $p['local_prestacao_padrao'] === 'prestador',
+                'exigeEndereco' => (bool) ($p['exige_endereco_do_tomador'] ?? false),
             ]),
+            // Só com mais de um gateway para escolher (admin); senão a nota
+            // segue o FISCAL_EMISSOR e o campo nem vai no formulário.
+            'emissor' => $emissores ? old('emissor', $emissorPadrao) : null,
             'prestadorNome' => $prestador['nome_municipio'],
             'prestadorIbge' => $prestador['codigo_municipio'],
             'tipo' => old('tomador_tipo', $modelo->tomador_tipo ?? 'pj'),
@@ -126,17 +130,26 @@
 
                 <div class="mb-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5">
                     <x-cabecalho-da-secao icone="endereco" titulo="Endereço do cliente" subtitulo="O CEP preenche o resto" />
+                    {{-- Pelo Portal Nacional, o software e o desenvolvimento
+                         exigem o endereço inteiro (E0239); a validação recusa a
+                         falta (EmitirNotaRequest). --}}
+                    <p x-show="exigeEndereco" x-cloak class="-mt-2 mb-4 text-xs text-amber-700" data-aviso-de-endereco>
+                        O Portal Nacional exige o endereço completo neste serviço: CEP, logradouro e bairro.
+                    </p>
 
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-6">
                         <div class="sm:col-span-2">
-                            <label for="tomador_cep" class="mb-1.5 block text-sm font-medium text-gray-700">CEP</label>
+                            <label for="tomador_cep" class="mb-1.5 block text-sm font-medium text-gray-700">CEP <span x-show="exigeEndereco" x-cloak class="text-red-500">*</span></label>
                             <input id="tomador_cep" name="tomador_cep" inputmode="numeric" class="{{ $campo }}" placeholder="00000-000"
                                    x-model="cep" @input="cep = mascararCep(cep)" @blur="buscarCep()">
                             <p class="mt-1 text-xs text-red-600" x-show="erroCep" x-text="erroCep" x-cloak></p>
+                            @error('tomador_cep') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            @error('tomador_ibge') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div class="sm:col-span-4">
-                            <label for="tomador_logradouro" class="mb-1.5 block text-sm font-medium text-gray-700">Logradouro</label>
+                            <label for="tomador_logradouro" class="mb-1.5 block text-sm font-medium text-gray-700">Logradouro <span x-show="exigeEndereco" x-cloak class="text-red-500">*</span></label>
                             <input id="tomador_logradouro" name="tomador_logradouro" class="{{ $campo }}" x-model="logradouro" placeholder="Rua, avenida, praça">
+                            @error('tomador_logradouro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div class="sm:col-span-2">
                             <label for="tomador_numero" class="mb-1.5 block text-sm font-medium text-gray-700">Número</label>
@@ -147,8 +160,9 @@
                             <input id="tomador_complemento" name="tomador_complemento" class="{{ $campo }}" x-model="complemento" placeholder="Sala, conjunto, andar (opcional)">
                         </div>
                         <div class="sm:col-span-2">
-                            <label for="tomador_bairro" class="mb-1.5 block text-sm font-medium text-gray-700">Bairro</label>
+                            <label for="tomador_bairro" class="mb-1.5 block text-sm font-medium text-gray-700">Bairro <span x-show="exigeEndereco" x-cloak class="text-red-500">*</span></label>
                             <input id="tomador_bairro" name="tomador_bairro" class="{{ $campo }}" x-model="bairro" placeholder="Centro">
+                            @error('tomador_bairro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div class="sm:col-span-3">
                             <label for="tomador_cidade" class="mb-1.5 block text-sm font-medium text-gray-700">Cidade <span class="text-red-500">*</span></label>
@@ -204,6 +218,35 @@
                     </div>
                 </div>
 
+                {{-- Por onde a nota sai (09/12/2026): só para o admin, com o
+                     Portal Nacional disponível. A nota grava o gateway e não
+                     troca mais (Emissores). --}}
+                @if($emissores)
+                    <div class="mb-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5" data-escolha-do-emissor>
+                        <x-cabecalho-da-secao icone="emissor" titulo="Emissor"
+                                              subtitulo="Por onde a nota vai até a prefeitura. A tributação é a mesma nos dois." />
+
+                        <div class="flex flex-wrap gap-3">
+                            @foreach($emissores as $chave => $rotuloDoEmissor)
+                                <button type="button" @click="emissor = '{{ $chave }}'"
+                                        :class="emissor === '{{ $chave }}' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-600 hover:border-gray-300'"
+                                        class="rounded-lg border px-4 py-3 text-left text-sm font-medium transition">
+                                    {{ $rotuloDoEmissor }}
+                                    <span class="mt-0.5 block text-xs font-normal text-gray-500">
+                                        @if($chave === 'notaas')
+                                            {{ $notasDoMes }}@if($limiteDoMes) de {{ $limiteDoMes }}@endif notas neste mês
+                                        @else
+                                            Direto no nfse.gov.br, com o certificado da HelpFlux
+                                        @endif
+                                    </span>
+                                </button>
+                            @endforeach
+                        </div>
+                        <input type="hidden" name="emissor" :value="emissor">
+                        @error('emissor') <p class="mt-2 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                @endif
+
                 <div class="flex items-center justify-end gap-3">
                     <a href="{{ route('notas.index') }}" class="text-sm text-gray-500 hover:text-gray-700">Cancelar</a>
                     <button type="submit" :disabled="enviando"
@@ -221,6 +264,7 @@
             Alpine.data('formularioDaNota', (inicial) => ({
                 perfil: inicial.perfil,
                 perfis: inicial.perfis,
+                emissor: inicial.emissor,
                 descricao: @js(old('descricao', $modelo->descricao ?? null)),
                 tipo: inicial.tipo,
                 documento: inicial.documento,
@@ -278,6 +322,8 @@
                 },
 
                 get ehPj() { return this.tipo === 'pj'; },
+
+                get exigeEndereco() { return this.emissor === 'nacional' && this.perfis[this.perfil].exigeEndereco; },
 
                 mudarTipo(tipo) {
                     this.tipo = tipo;

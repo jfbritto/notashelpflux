@@ -422,4 +422,92 @@ class EmissaoManualTest extends TestCase
 
         Http::assertSentCount(1);
     }
+
+    // ------------------------------------------------- escolha do emissor
+
+    private const CERTIFICADO = '/caminho/do/certificado-a1.pfx';
+
+    /** Sem endereço do tomador, como chega a nota de pessoa sem CEP. */
+    private const SEM_ENDERECO = ['tomador_cep' => '', 'tomador_logradouro' => '', 'tomador_bairro' => '', 'tomador_ibge' => ''];
+
+    /**
+     * Só o admin escolhe por onde a nota sai, e só quando há o que escolher:
+     * sem o certificado A1, o Portal Nacional não emite.
+     */
+    public function test_o_admin_escolhe_o_emissor_quando_o_portal_esta_disponivel(): void
+    {
+        $admin = User::factory()->create(['papel' => 'admin']);
+
+        config(['fiscal.nacional.certificado' => null]);
+        $this->actingAs($admin)->get(route('notas.create'))
+            ->assertOk()
+            ->assertDontSee('data-escolha-do-emissor', false);
+
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
+        $this->actingAs($admin)->get(route('notas.create'))
+            ->assertSee('data-escolha-do-emissor', false)
+            ->assertSee('Portal Nacional')
+            ->assertViewHas('emissorPadrao', 'notaas');
+
+        $this->actingAs($this->emissora)->get(route('notas.create'))
+            ->assertDontSee('data-escolha-do-emissor', false);
+    }
+
+    /** Repetir a nota sugere o gateway por onde a original saiu. */
+    public function test_repetir_sugere_o_emissor_da_nota_original(): void
+    {
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
+        $nota = Nota::factory()->emitida()->create(['emissor' => 'nacional']);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->get(route('notas.create', ['repetir' => $nota->id]))
+            ->assertViewHas('emissorPadrao', 'nacional');
+    }
+
+    /** O falso vence a escolha também: teste que emite nota de verdade é problema fiscal. */
+    public function test_a_escolha_do_portal_nao_escapa_do_emissor_falso(): void
+    {
+        Http::preventStrayRequests();
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('fake', Nota::sole()->emissor);
+    }
+
+    public function test_emissor_indisponivel_e_recusado(): void
+    {
+        config(['fiscal.nacional.certificado' => null]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional']))
+            ->assertSessionHasErrors('emissor');
+
+        $this->assertSame(0, Nota::count());
+    }
+
+    /**
+     * Da emissora o campo é ignorado, e com ele a exigência de endereço do
+     * portal: a nota segue o FISCAL_EMISSOR.
+     */
+    public function test_a_emissora_nao_escolhe_o_emissor(): void
+    {
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
+
+        $this->actingAs($this->emissora)
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional', 'perfil' => 'desenvolvimento'] + self::SEM_ENDERECO))
+            ->assertSessionHasNoErrors();
+    }
+
+    /** A nutrição incide no prestador: pelo portal, dispensa o endereço do tomador. */
+    public function test_a_nutricao_pelo_portal_dispensa_o_endereco(): void
+    {
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.store'), $this->formulario(['emissor' => 'nacional'] + self::SEM_ENDERECO))
+            ->assertSessionHasNoErrors();
+    }
 }

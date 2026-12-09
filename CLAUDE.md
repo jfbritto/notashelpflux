@@ -4,8 +4,9 @@ Emissor de NFS-e da HelpFlux (notas.helpflux.com.br). Um CNPJ só, o da
 HELPFLUX SOLUCOES EM TECNOLOGIA LTDA (Santa Maria de Jetibá-ES, Simples
 Nacional), e várias origens: a tela (nutrição e desenvolvimento, avulsas) e os
 SaaS pela API (TreinaEdu e Hotel em Dia desde 13/10/2026). Dois caminhos até
-a prefeitura, escolhidos por `FISCAL_EMISSOR` e gravados em cada nota
-(`notas.emissor`): a Notaas, que assina por nós, e o Portal Nacional direto
+a prefeitura, escolhidos por `FISCAL_EMISSOR` (ou pelo admin, na emissão
+manual) e gravados em cada nota (`notas.emissor`): a Notaas, que assina por
+nós, e o Portal Nacional direto
 (desde 12/2026), com o certificado A1 da HelpFlux
 ([spec](docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md)).
 

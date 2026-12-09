@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\EmitirNotaRequest;
 use App\Models\Nota;
 use App\Services\CancelarNota;
+use App\Services\Emissor\Emissores;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
 use App\Services\EmitirNota;
@@ -17,6 +18,19 @@ use Illuminate\View\View;
 
 class NotaController extends Controller
 {
+    /**
+     * O filtro de situação da lista: valor na URL => [rótulo, situações].
+     * O padrão (sem valor) traz as que deram certo e as que estão a caminho:
+     * esconder a nota em emissão logo depois do envio convidaria a emitir de
+     * novo, e isso duplicaria a nota (09/12/2026).
+     */
+    public const SITUACOES = [
+        '' => ['Emitidas e em emissão', ['emitida', 'processando']],
+        'erro' => ['Não emitidas', ['erro']],
+        'cancelada' => ['Canceladas', ['cancelada']],
+        'todas' => ['Todas as situações', null],
+    ];
+
     /**
      * O admin vê todas as origens; a emissora vê as notas manuais, que são as
      * dela. É a diferença entre acompanhar a operação e emitir.
@@ -38,6 +52,10 @@ class NotaController extends Controller
                 in_array($request->query('origem'), array_keys(config('fiscal.origens')), true),
                 fn ($q) => $q->where('origem', $request->query('origem')),
             )
+            ->when(
+                self::SITUACOES[$this->situacao($request)][1],
+                fn ($q, $situacoes) => $q->whereIn('status', $situacoes),
+            )
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
@@ -45,21 +63,32 @@ class NotaController extends Controller
         return view('notas.index', [
             'notas' => $notas,
             'perfis' => $perfis,
+            'situacao' => $this->situacao($request),
             'notasDoMes' => $request->user()->ehAdmin() ? $this->notasDoMes() : null,
             'limiteDoMes' => config('fiscal.notaas.limite_mensal') ?: null,
             'avisoDoCertificado' => $request->user()->ehAdmin() ? $this->avisoDoCertificado() : null,
         ]);
     }
 
+    /** A situação pedida na URL; fora da lista, a padrão, como nos outros filtros. */
+    private function situacao(Request $request): string
+    {
+        $situacao = (string) $request->query('situacao');
+
+        return array_key_exists($situacao, self::SITUACOES) ? $situacao : '';
+    }
+
     /**
      * O certificado A1 vale um ano, e sem ele o Portal Nacional para de
      * emitir: a nota nova sai com erro e o SaaS recebe `nota.erro`. O aviso
-     * começa `dias_de_aviso_do_certificado` antes, só com o nacional como
-     * emissor das notas novas. Lido de hora em hora, e não a cada página.
+     * começa `dias_de_aviso_do_certificado` antes, com o nacional em uso:
+     * como emissor das notas novas ou como escolha do admin na emissão
+     * manual, que existe com o certificado configurado (09/12/2026). Lido de
+     * hora em hora, e não a cada página.
      */
     private function avisoDoCertificado(): ?string
     {
-        if (config('fiscal.emissor') !== 'nacional') {
+        if (config('fiscal.emissor') !== 'nacional' && ! isset(Emissores::disponiveis()['nacional'])) {
             return null;
         }
 
@@ -154,16 +183,30 @@ class NotaController extends Controller
         // na mão, uma nota que já saiu.
         $perfis = collect(config('fiscal.perfis'))->filter(fn ($p) => $p['manual'] ?? true);
 
+        // Por onde emitir: só o admin escolhe, e só quando há mais de um
+        // gateway disponível (o Portal Nacional precisa do certificado). A
+        // nota repetida sugere o gateway da original.
+        $emissores = $request->user()->ehAdmin() ? Emissores::disponiveis() : [];
+        $emissorPadrao = match (true) {
+            isset($emissores[$modelo?->emissor]) => $modelo->emissor,
+            isset($emissores[config('fiscal.emissor')]) => config('fiscal.emissor'),
+            default => 'notaas',
+        };
+
         return view('notas.create', [
             'modelo' => $modelo,
             'perfis' => $perfis,
             'prestador' => config('fiscal.prestador'),
+            'emissores' => count($emissores) > 1 ? $emissores : [],
+            'emissorPadrao' => $emissorPadrao,
+            'notasDoMes' => count($emissores) > 1 ? $this->notasDoMes() : null,
+            'limiteDoMes' => config('fiscal.notaas.limite_mensal') ?: null,
         ]);
     }
 
     public function store(EmitirNotaRequest $request, EmitirNota $emitirNota)
     {
-        $dados = Arr::except($request->validated(), 'envio');
+        $dados = Arr::except($request->validated(), ['envio', 'emissor']);
         $envio = $request->validated('envio');
 
         // array_merge e não `+`: com `+` a chave da ESQUERDA vence, e as
@@ -183,9 +226,13 @@ class NotaController extends Controller
             'tomador_documento' => Documento::limpar($dados['tomador_documento']),
             'tomador_cep' => preg_replace('/\D/', '', (string) ($dados['tomador_cep'] ?? '')) ?: null,
             'criada_por' => $request->user()->id,
-        ]));
+        ]), $request->validated('emissor'));
 
-        return redirect()->route('notas.index')->with('sucesso', match (true) {
+        // A recusa abre a lista nas não emitidas: no filtro padrão a nota
+        // sumiria, e é dela que sai o "Repetir" para corrigir.
+        $lista = $nota->wasRecentlyCreated && $nota->status === 'erro' ? ['situacao' => 'erro'] : [];
+
+        return redirect()->route('notas.index', $lista)->with('sucesso', match (true) {
             // O mesmo formulário de novo (clique duplo, ou o F5 depois de
             // enviar): a nota é a que o primeiro envio criou, e nada saiu.
             ! $nota->wasRecentlyCreated => 'Esta nota já tinha sido enviada, e não foi emitida de novo. '
@@ -195,6 +242,8 @@ class NotaController extends Controller
             // o reenvio com a mesma chave é da plataforma, não de quem emite.
             blank($nota->id_no_emissor) => 'O emissor não respondeu agora. A nota fica em emissão e a plataforma '
                 .'tenta de novo sozinha, sem duplicar. Não emita de novo.',
+            // O Portal Nacional autoriza na hora.
+            $nota->status === 'emitida' => 'Nota emitida ('.$nota->rotuloDoEmissor().').',
             default => 'Nota enviada para emissão. Ela aparece como emitida assim que a prefeitura autorizar.',
         });
     }

@@ -54,10 +54,85 @@ class ListaDeNotasTest extends TestCase
     {
         Nota::factory()->create(['status' => 'erro', 'erro' => 'E0120 inscricao do prestador']);
 
+        // O seletor de situação tem "Não emitidas" e "e em emissão" nas
+        // opções: a conferência é no selo da linha.
+        $this->actingAs(User::factory()->create())
+            ->get(route('notas.index', ['situacao' => 'erro']))
+            ->assertSee('E0120 inscricao do prestador')
+            ->assertSee('font-medium bg-red-50 text-red-700 border-red-200">Não emitida</span>', false)
+            ->assertDontSee('>Em emissão</span>', false);
+    }
+
+    // ------------------------------------------------- filtro de situação
+
+    private function umaDeCadaSituacao(): void
+    {
+        Nota::factory()->emitida()->create(['tomador_nome' => 'Cliente Emitida']);
+        Nota::factory()->create(['tomador_nome' => 'Cliente Em Emissao']);
+        Nota::factory()->create(['status' => 'erro', 'erro' => 'recusada', 'tomador_nome' => 'Cliente Recusada']);
+        Nota::factory()->emitida()->create(['status' => 'cancelada', 'tomador_nome' => 'Cliente Cancelada']);
+    }
+
+    /**
+     * O padrão traz as que deram certo e as que estão a caminho: esconder a
+     * nota em emissão logo depois do envio convidaria a emitir de novo.
+     */
+    public function test_a_lista_comeca_nas_emitidas_e_em_emissao(): void
+    {
+        $this->umaDeCadaSituacao();
+
         $this->actingAs(User::factory()->create())
             ->get(route('notas.index'))
-            ->assertSee('Não emitida')
-            ->assertDontSee('Em emissão');
+            ->assertSee('Cliente Emitida')
+            ->assertSee('Cliente Em Emissao')
+            ->assertDontSee('Cliente Recusada')
+            ->assertDontSee('Cliente Cancelada')
+            ->assertDontSee('Limpar filtros');
+    }
+
+    public function test_o_filtro_de_situacao_separa_as_notas(): void
+    {
+        $this->umaDeCadaSituacao();
+        $usuario = User::factory()->create();
+        $nomes = ['Cliente Emitida', 'Cliente Em Emissao', 'Cliente Recusada', 'Cliente Cancelada'];
+
+        $esperado = [
+            'erro' => ['Cliente Recusada'],
+            'cancelada' => ['Cliente Cancelada'],
+            'todas' => $nomes,
+            // Valor fora da lista cai no padrão, como os outros filtros.
+            'qualquer' => ['Cliente Emitida', 'Cliente Em Emissao'],
+        ];
+
+        foreach ($esperado as $situacao => $visiveis) {
+            $resposta = $this->actingAs($usuario)->get(route('notas.index', ['situacao' => $situacao]))->assertOk();
+            foreach ($nomes as $nome) {
+                in_array($nome, $visiveis, true) ? $resposta->assertSee($nome) : $resposta->assertDontSee($nome);
+            }
+        }
+
+        $this->actingAs($usuario)->get(route('notas.index', ['situacao' => 'erro']))
+            ->assertSee('<option value="erro" selected', false)
+            ->assertSee('Limpar filtros');
+    }
+
+    // ------------------------------------------------- coluna do emissor
+
+    /** O gateway de cada nota, para o admin, que é quem escolhe. */
+    public function test_a_coluna_do_emissor_e_do_admin(): void
+    {
+        Nota::factory()->emitida()->create(['emissor' => 'nacional']);
+        Nota::factory()->emitida()->create(['emissor' => 'notaas']);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->get(route('notas.index'))
+            ->assertSee('>Emissor</th>', false)
+            ->assertSee('data-emissor="nacional">Portal Nacional</td>', false)
+            ->assertSee('data-emissor="notaas">Notaas</td>', false);
+
+        $this->actingAs(User::factory()->create(['papel' => 'emissor']))
+            ->get(route('notas.index'))
+            ->assertDontSee('data-emissor', false);
     }
 
     /**

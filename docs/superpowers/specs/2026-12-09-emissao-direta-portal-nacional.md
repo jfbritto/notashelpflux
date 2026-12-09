@@ -25,6 +25,9 @@ então o cadastro está ativo.
    `nacional`); `fake` continua vencendo tudo nos testes e no E2E. Exceção: no
    software e no desenvolvimento, a nota cujo tomador ficou sem endereço
    completo mesmo depois de consultar a Receita vai pela Notaas (E0239).
+   Desde 09/12/2026 o admin escolhe o gateway na emissão manual (o portal só
+   aparece com o certificado configurado); escolhido o portal, a falta do
+   endereço é recusada na validação, e não desviada para a Notaas.
 4. **Leiaute 1.02 (NT 009)**, em `/v2` na produção. Começou no 1.01, mas na
    etapa 0 (09/12/2026) a produção restrita, que tem um endereço só, já
    recusava o 1.01 (E1235): ela aceita só o 1.02 desde 07/12/2026. O 1.01

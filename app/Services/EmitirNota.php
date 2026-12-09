@@ -27,8 +27,9 @@ class EmitirNota
      * já existia: é o que separa o 201 do 200 na API.
      *
      * @param  array<string, mixed>  $dados  colunas da nota
+     * @param  ?string  $emissor  o gateway escolhido na tela; nulo segue FISCAL_EMISSOR
      */
-    public function emitir(array $dados): Nota
+    public function emitir(array $dados, ?string $emissor = null): Nota
     {
         // Idempotência: a mesma referência da mesma origem devolve a nota que
         // já existe, sem reenviar. Vale para a API e para a tela, onde a
@@ -41,7 +42,7 @@ class EmitirNota
         // (E0239): completado pela Receita antes de a nota nascer, e não
         // depois de uma recusa. Só depois da idempotência: o replay não
         // consulta ninguém.
-        if (config('fiscal.emissor') === 'nacional' && EnderecoDoTomador::exigido($dados)) {
+        if (Emissores::gatewayDesejado($emissor) === 'nacional' && EnderecoDoTomador::exigido($dados)) {
             $dados = $this->enderecoDoTomador->completar($dados);
         }
 
@@ -49,7 +50,7 @@ class EmitirNota
             // O gateway fica gravado na nota e não muda mais (Emissores).
             $nota = Nota::create($dados + [
                 'status' => 'processando',
-                'emissor' => $this->emissores->paraNovaNota($dados),
+                'emissor' => $this->emissores->paraNovaNota($dados, $emissor),
             ]);
         } catch (UniqueConstraintViolationException $e) {
             // Duas chamadas com a mesma referência no mesmo instante (o SaaS
