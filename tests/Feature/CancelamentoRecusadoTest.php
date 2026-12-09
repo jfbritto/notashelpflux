@@ -46,7 +46,7 @@ class CancelamentoRecusadoTest extends TestCase
     private function comCancelamentoPedido(array $atributos = []): Nota
     {
         $nota = Nota::factory()->emitida()->create($atributos + [
-            'notaas_invoice_id' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
+            'id_no_emissor' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
             'motivo_cancelamento' => 'Valor lançado errado na emissão',
         ]);
         $nota->forceFill(['cancelamento_solicitado_em' => now()->subHour()])->save();
@@ -64,7 +64,7 @@ class CancelamentoRecusadoTest extends TestCase
         $nota = $this->comCancelamentoPedido();
 
         $this->webhook(['event' => 'nfse.error', 'data' => [
-            'invoiceId' => $nota->notaas_invoice_id,
+            'invoiceId' => $nota->id_no_emissor,
             'errorCode' => 'E0840',
             'errorMessage' => self::MOTIVO_DA_RECUSA,
         ]])->assertOk();
@@ -80,7 +80,7 @@ class CancelamentoRecusadoTest extends TestCase
     {
         $nota = $this->comCancelamentoPedido();
 
-        $this->webhook(['event' => 'nfse.error', 'data' => ['invoiceId' => $nota->notaas_invoice_id]])->assertOk();
+        $this->webhook(['event' => 'nfse.error', 'data' => ['invoiceId' => $nota->id_no_emissor]])->assertOk();
 
         $this->assertSame('O emissor recusou o cancelamento sem dizer o motivo.', $nota->refresh()->cancelamento_recusado);
     }
@@ -96,7 +96,7 @@ class CancelamentoRecusadoTest extends TestCase
         $this->webhook([
             'event' => 'nfse.error',
             'timestamp' => now()->subHours(2)->utc()->toIso8601String(),
-            'data' => ['invoiceId' => $nota->notaas_invoice_id, 'errorMessage' => self::MOTIVO_DA_RECUSA],
+            'data' => ['invoiceId' => $nota->id_no_emissor, 'errorMessage' => self::MOTIVO_DA_RECUSA],
         ])->assertOk();
 
         $nota->refresh();
@@ -112,7 +112,7 @@ class CancelamentoRecusadoTest extends TestCase
         $this->webhook([
             'event' => 'nfse.error',
             'timestamp' => now()->utc()->toIso8601String(),
-            'data' => ['invoiceId' => $nota->notaas_invoice_id, 'errorMessage' => self::MOTIVO_DA_RECUSA],
+            'data' => ['invoiceId' => $nota->id_no_emissor, 'errorMessage' => self::MOTIVO_DA_RECUSA],
         ])->assertOk();
 
         $this->assertSame(self::MOTIVO_DA_RECUSA, $nota->refresh()->cancelamento_recusado);
@@ -125,7 +125,7 @@ class CancelamentoRecusadoTest extends TestCase
         $nota = $this->comCancelamentoPedido(['origem' => 'hotelemdia', 'referencia_externa' => 'hed-1']);
 
         $this->webhook(['event' => 'nfse.error', 'data' => [
-            'invoiceId' => $nota->notaas_invoice_id,
+            'invoiceId' => $nota->id_no_emissor,
             'errorMessage' => self::MOTIVO_DA_RECUSA,
         ]])->assertOk();
 
@@ -208,7 +208,7 @@ class CancelamentoRecusadoTest extends TestCase
     /** Sem pedido de cancelamento nosso, o `nfse.error` de uma nota emitida não mexe em nada. */
     public function test_erro_tardio_sem_cancelamento_pedido_e_ignorado(): void
     {
-        $nota = Nota::factory()->emitida()->create(['notaas_invoice_id' => 'abc-1']);
+        $nota = Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
 
         app(FecharNota::class)->aplicar($nota, ['status' => 'erro', 'erro' => 'qualquer coisa']);
 
@@ -224,7 +224,7 @@ class CancelamentoRecusadoTest extends TestCase
         Http::fake();
         Aplicacao::factory()->create(['origem' => 'hotelemdia']);
         $nota = Nota::factory()->create([
-            'status' => 'cancelada', 'origem' => 'hotelemdia', 'referencia_externa' => 'hed-2', 'notaas_invoice_id' => 'abc-2',
+            'status' => 'cancelada', 'origem' => 'hotelemdia', 'referencia_externa' => 'hed-2', 'id_no_emissor' => 'abc-2',
         ]);
 
         $mudou = app(FecharNota::class)->aplicar($nota, ['status' => 'emitida', 'numero' => '999']);
@@ -237,7 +237,7 @@ class CancelamentoRecusadoTest extends TestCase
     /** Erro ainda pode virar documento: se o emissor diz que a nota saiu, ela existe. */
     public function test_nota_com_erro_pode_virar_emitida(): void
     {
-        $nota = Nota::factory()->create(['status' => 'erro', 'erro' => 'falha', 'notaas_invoice_id' => 'abc-3']);
+        $nota = Nota::factory()->create(['status' => 'erro', 'erro' => 'falha', 'id_no_emissor' => 'abc-3']);
 
         $this->assertTrue(app(FecharNota::class)->aplicar($nota, ['status' => 'emitida', 'numero' => '999']));
         $this->assertSame('emitida', $nota->refresh()->status);

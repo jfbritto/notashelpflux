@@ -32,7 +32,7 @@ class NotaasEmissorTest extends TestCase
         $retorno = (new NotaasEmissor)->enviar($nota);
 
         $this->assertSame('processando', $retorno['status']);
-        $this->assertSame('abc-123', $nota->fresh()->notaas_invoice_id);
+        $this->assertSame('abc-123', $nota->fresh()->id_no_emissor);
     }
 
     public function test_falha_no_envio_devolve_erro_com_a_mensagem_do_emissor(): void

@@ -22,7 +22,7 @@ class ReconciliacaoTest extends TestCase
     {
         $nota = Nota::factory()->create($atributos + [
             'status' => 'processando',
-            'notaas_invoice_id' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
+            'id_no_emissor' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
         ]);
 
         // `created_at` não é fillable: passá-la no create seria silenciosamente
@@ -90,7 +90,7 @@ class ReconciliacaoTest extends TestCase
      */
     public function test_nota_sem_id_do_emissor_e_deixada_de_fora(): void
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => null]);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => null]);
         $nota->forceFill(['created_at' => now()->subHours(2)])->save();
 
         EmissorFalso::responderConsultaCom(['status' => 'emitida', 'numero' => '123']);
@@ -129,7 +129,7 @@ class ReconciliacaoTest extends TestCase
     private function emitidaSemDocumento(string $emitidaHa = '10 minutes'): Nota
     {
         return Nota::factory()->emitida()->create([
-            'notaas_invoice_id' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
+            'id_no_emissor' => 'abc-'.fake()->unique()->numberBetween(1, 99999),
             'emitida_em' => now()->sub($emitidaHa),
         ]);
     }

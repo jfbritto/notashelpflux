@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Emissor\Emissor;
 use App\Services\Emissor\EmissorFalso;
+use App\Services\Emissor\NacionalEmissor;
 use App\Services\Emissor\NotaasEmissor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -17,10 +18,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Emissor plugável. O falso é ligado em teste e no E2E pelo
-        // FISCAL_EMISSOR; trocar de emissor um dia é mudar essa variável.
+        // O emissor das notas novas, pelo FISCAL_EMISSOR. O falso é ligado em
+        // teste e no E2E. Nota que já existe fala com o gateway que gravou,
+        // pelo Emissores, que no modo falso resolve este binding (os testes o
+        // trocam por aqui).
         $this->app->bind(Emissor::class, fn () => match (config('fiscal.emissor')) {
             'fake' => new EmissorFalso,
+            'nacional' => new NacionalEmissor,
             default => new NotaasEmissor,
         });
     }

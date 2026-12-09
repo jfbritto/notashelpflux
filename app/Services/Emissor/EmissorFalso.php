@@ -95,7 +95,7 @@ class EmissorFalso implements Emissor
 
         // Grava o id como o emissor real faz. Sem ele, webhook e reconciliação
         // não encontram a nota.
-        $nota->update(['notaas_invoice_id' => 'fake-'.$nota->id]);
+        $nota->update(['id_no_emissor' => 'fake-'.$nota->id]);
 
         return ['status' => 'processando'];
     }

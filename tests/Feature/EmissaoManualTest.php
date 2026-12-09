@@ -70,7 +70,7 @@ class EmissaoManualTest extends TestCase
         $this->assertSame('nutricao', $nota->perfil);
         $this->assertSame('11222333000181', $nota->tomador_documento); // sem máscara
         $this->assertSame($this->emissora->id, $nota->criada_por);
-        $this->assertNotNull($nota->notaas_invoice_id);
+        $this->assertNotNull($nota->id_no_emissor);
     }
 
     /**

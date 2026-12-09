@@ -11,6 +11,8 @@ const ambiente = {
   APP_ENV: 'e2e',
   FISCAL_EMISSOR: 'fake',
   NOTAAS_API_KEY: '',
+  NACIONAL_CERTIFICADO: '',
+  NACIONAL_CERTIFICADO_SENHA: '',
   DB_HOST: '127.0.0.1',
   DB_PORT: '3311',
   DB_DATABASE: 'notas_e2e',

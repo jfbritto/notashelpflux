@@ -14,8 +14,19 @@ vários emitentes: são origens do mesmo emitente. A plataforma existe para não
 escrever o módulo de nota fiscal uma terceira vez e para tirar a emissão manual
 do portal nacional.
 
-Quem assina e conversa com a prefeitura continua sendo a Notaas. O certificado
-A1 não entra aqui.
+Há dois caminhos até a prefeitura, escolhidos por `FISCAL_EMISSOR` e gravados
+em cada nota (`notas.emissor`):
+
+- **Notaas** (`notaas`): ela assina e fala com o Portal Nacional. O plano
+  grátis dá 20 notas por mês.
+- **Portal Nacional direto** (`nacional`, desde 12/2026): a plataforma assina
+  a DPS com o certificado A1 da HelpFlux e fala com a Sefin Nacional, sem
+  intermediário. O XML e o DANFSe ficam guardados aqui e saem por link
+  assinado. Desenho em
+  [docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md](docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md).
+
+Uma nota nunca troca de caminho depois de criada: a que nasceu na Notaas é
+consultada e cancelada pela Notaas, mesmo com o padrão já no nacional.
 
 ## Estado
 
@@ -44,6 +55,18 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   Três tentativas com espera crescente **só com fila de verdade**
   (`QUEUE_CONNECTION=database`; o agendador roda o `queue:work`). Com
   `sync`, o envio é uma tentativa só, na hora.
+- **Portal Nacional direto**: DPS no leiaute 1.01 validada contra o XSD
+  oficial nos testes, assinatura XMLDSig conferida por uma implementação
+  independente, reenvio que pergunta pela DPS antes de mandar de novo, e
+  cancelamento por evento 101101. Dois comandos de implantação:
+
+  ```bash
+  php artisan nacional:certificado            # titular, CNPJ e validade, sem segredo
+  php artisan nacional:testar --so-validar    # monta, assina e valida, sem enviar
+  php artisan nacional:testar                 # emite e cancela na produção restrita
+  ```
+
+  O admin vê na lista um aviso 30 dias antes de o certificado vencer.
 - **IBS/CBS** nos três perfis (`valores.ibscbs`), cada um com os valores de
   uma NFS-e real do Emissor Nacional para o mesmo serviço. A nutrição tem
   tupla própria (alíquota reduzida, IBS incidindo em Santa Maria de Jetibá).

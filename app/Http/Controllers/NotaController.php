@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\EmitirNotaRequest;
 use App\Models\Nota;
 use App\Services\CancelarNota;
+use App\Services\Emissor\Nacional\Certificado;
+use App\Services\Emissor\Nacional\CertificadoIndisponivel;
 use App\Services\EmitirNota;
 use App\Services\VerificarNota;
 use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class NotaController extends Controller
@@ -44,7 +47,41 @@ class NotaController extends Controller
             'perfis' => $perfis,
             'notasDoMes' => $request->user()->ehAdmin() ? $this->notasDoMes() : null,
             'limiteDoMes' => config('fiscal.notaas.limite_mensal') ?: null,
+            'avisoDoCertificado' => $request->user()->ehAdmin() ? $this->avisoDoCertificado() : null,
         ]);
+    }
+
+    /**
+     * O certificado A1 vale um ano, e sem ele o Portal Nacional para de
+     * emitir: a nota nova sai com erro e o SaaS recebe `nota.erro`. O aviso
+     * começa `dias_de_aviso_do_certificado` antes, só com o nacional como
+     * emissor das notas novas. Lido de hora em hora, e não a cada página.
+     */
+    private function avisoDoCertificado(): ?string
+    {
+        if (config('fiscal.emissor') !== 'nacional') {
+            return null;
+        }
+
+        return Cache::remember('aviso-do-certificado', now()->addHour(), function () {
+            try {
+                $certificado = Certificado::doConfig();
+            } catch (CertificadoIndisponivel $e) {
+                return 'O Portal Nacional não está emitindo: '.$e->getMessage();
+            }
+
+            $vence = $certificado->validoAte()->setTimezone('America/Sao_Paulo')->format('d/m/Y');
+
+            if ($certificado->vencido()) {
+                return "O certificado A1 venceu em {$vence}. O Portal Nacional não emite até o .pfx ser trocado.";
+            }
+
+            $dias = (int) floor(now()->diffInDays($certificado->validoAte(), false));
+
+            return $dias <= (int) config('fiscal.nacional.dias_de_aviso_do_certificado')
+                ? "O certificado A1 vence em {$vence} (faltam {$dias} dias). Renove e troque o .pfx antes disso."
+                : '';
+        }) ?: null;
     }
 
     /**
@@ -52,11 +89,13 @@ class NotaController extends Controller
      * gasta o plano dela. Conta a que tem id do emissor, inclusive a que ele
      * recusou depois, porque não sabemos se a recusa devolve o crédito; errar
      * para mais avisa antes. O mês é o de Brasília, e não o do relógio do
-     * servidor (UTC), que vira o mês às 21h do último dia.
+     * servidor (UTC), que vira o mês às 21h do último dia. A nota emitida
+     * pelo Portal Nacional não passa pela Notaas e não entra na conta.
      */
     private function notasDoMes(): int
     {
-        return Nota::whereNotNull('notaas_invoice_id')
+        return Nota::where('emissor', 'notaas')
+            ->whereNotNull('id_no_emissor')
             ->where('created_at', '>=', now('America/Sao_Paulo')->startOfMonth()->utc())
             ->count();
     }
@@ -154,7 +193,7 @@ class NotaController extends Controller
             $nota->status === 'erro' => 'O emissor recusou a nota: '.$nota->erro,
             // Sem resposta no envio. Emitir de novo é o que duplicaria a nota:
             // o reenvio com a mesma chave é da plataforma, não de quem emite.
-            blank($nota->notaas_invoice_id) => 'O emissor não respondeu agora. A nota fica em emissão e a plataforma '
+            blank($nota->id_no_emissor) => 'O emissor não respondeu agora. A nota fica em emissão e a plataforma '
                 .'tenta de novo sozinha, sem duplicar. Não emita de novo.',
             default => 'Nota enviada para emissão. Ela aparece como emitida assim que a prefeitura autorizar.',
         });

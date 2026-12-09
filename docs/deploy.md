@@ -208,6 +208,82 @@ A senha aparece uma vez só, na saída do comando.
    `NOTAAS_LIMITE_MENSAL` (padrão 20; mudar no `.env` se o plano mudar, ou 0
    para mostrar só a contagem).
 
+## Portal Nacional direto (sem a Notaas)
+
+Desde 12/2026 a plataforma emite também direto na Sefin Nacional, com o
+certificado A1 da HelpFlux (desenho em
+`docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md`). O
+código vai para produção desligado: enquanto `FISCAL_EMISSOR=notaas`, nada
+muda. A virada é só no `.env`, nesta ordem, feita pelo João.
+
+1. **O certificado no servidor**, fora do app e do git. O `deploy` lê (a
+   reconciliação roda no cron dele) e o php-fpm lê pelo grupo `www-data`.
+   Fora de `storage/`, porque o script de deploy faz `chmod -R g+w storage`:
+
+   ```bash
+   # no Mac
+   scp ~/Downloads/<certificado>.pfx helpflux:/tmp/a1.pfx
+   # no servidor
+   sudo install -d -m 0750 -o deploy -g www-data /var/lib/notas
+   sudo install -m 0640 -o deploy -g www-data /tmp/a1.pfx /var/lib/notas/certificado-a1.pfx
+   shred -u /tmp/a1.pfx
+   ```
+
+   Se o `nacional:certificado` disser "formato antigo", é o .pfx cifrado com
+   RC2, que o OpenSSL 3 só abre no modo legado. Reexporte no Mac antes de
+   subir: `openssl pkcs12 -legacy -in velho.pfx -nodes -out a1.pem`, depois
+   `openssl pkcs12 -export -in a1.pem -out novo.pfx` e `rm -P a1.pem`.
+
+2. **O `.env`**, editado no servidor (a senha nunca passa pelo chat nem por
+   commit):
+
+   ```
+   NACIONAL_CERTIFICADO=/var/lib/notas/certificado-a1.pfx
+   NACIONAL_CERTIFICADO_SENHA=<senha do .pfx>
+   NACIONAL_AMBIENTE=producao
+   NACIONAL_SERIE=00001
+   ```
+
+   Depois `php artisan config:cache`.
+
+3. **Conferir sem emitir nada** (como `deploy`, em `/var/www/notas`):
+
+   ```bash
+   php artisan nacional:certificado            # titular, CNPJ e validade
+   php artisan nacional:testar --so-validar    # monta, assina e valida a DPS
+   php artisan nacional:testar                 # emite e cancela na produção restrita
+   ```
+
+   O `nacional:testar` só fala com a produção restrita, mesmo com
+   `NACIONAL_AMBIENTE=producao`, e nota de lá não tem valor fiscal. Os
+   arquivos ficam em `storage/app/private/nacional-teste/` para comparar o
+   DANFSe com o de uma nota do portal (`pdftotext -layout`).
+
+   Se a conexão der `cURL error 60`, o certificado do servidor da Sefin não
+   fecha com as autoridades do Ubuntu: salve a cadeia dele num PEM fora do
+   app e aponte `NACIONAL_CADEIA_DO_SERVIDOR` para o arquivo. Um 403 é o
+   nosso certificado recusado (vencido, de outro CNPJ ou sem cadastro).
+
+4. **A virada**: `FISCAL_EMISSOR=nacional` e `php artisan config:cache`. A
+   primeira nota real de cada perfil é conferida campo a campo contra o
+   gabarito do portal (CLAUDE.md, "Validar uma nota"). Para voltar, basta
+   `FISCAL_EMISSOR=notaas`: só as notas novas mudam de caminho, e as que
+   nasceram no nacional continuam sendo consultadas e canceladas por ele,
+   então o certificado fica no lugar.
+
+Depois da virada:
+
+- O XML e o DANFSe de cada nota ficam em `storage/app/private/nfse/` e saem
+  por link assinado sem validade (`/documentos/{nota}/{pdf|xml}`). O backup
+  das 03:00 é só do banco; se os arquivos se perderem, a chave de acesso
+  traz os dois de volta da Sefin e do ADN. **Trocar o `APP_KEY` quebra os
+  links já enviados aos clientes.**
+- O certificado A1 vale um ano. O admin vê o aviso na lista 30 dias antes;
+  a troca é refazer o passo 1 com o arquivo novo (a senha muda junto, se
+  mudar) e rodar `nacional:certificado`. O aviso some em até uma hora.
+- O contador "Notaas neste mês" passa a contar só as notas que foram pela
+  Notaas.
+
 ## Ligar um SaaS à API
 
 A API e o retorno assinado estão no código (spec §5). Ligados em 13/10/2026:

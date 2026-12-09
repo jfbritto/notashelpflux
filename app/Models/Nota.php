@@ -36,6 +36,16 @@ class Nota extends Model
     }
 
     /**
+     * Onde conferir ou resolver a nota à mão, fora da plataforma: cada
+     * gateway tem o seu (Emissores), e mandar conferir a nota do portal no
+     * painel da Notaas é mandar procurar onde ela não está.
+     */
+    public function painelDoEmissor(): string
+    {
+        return $this->emissor === 'nacional' ? 'Emissor Nacional (nfse.gov.br)' : 'painel da Notaas';
+    }
+
+    /**
      * A Idempotency-Key do envio, criada e gravada no primeiro e repetida em
      * todos os seguintes.
      *
@@ -61,7 +71,7 @@ class Nota extends Model
     public function aguardaReenvio(): bool
     {
         return $this->status === 'processando'
-            && blank($this->notaas_invoice_id)
+            && blank($this->id_no_emissor)
             && filled($this->chave_idempotencia)
             && $this->created_at?->gte(now()->subHours(self::HORAS_PARA_REENVIO));
     }
@@ -74,7 +84,7 @@ class Nota extends Model
     public function scopeAguardandoReenvio(Builder $query, \DateTimeInterface $corte): void
     {
         $query->where('status', 'processando')
-            ->whereNull('notaas_invoice_id')
+            ->whereNull('id_no_emissor')
             ->whereNotNull('chave_idempotencia')
             ->whereBetween('created_at', [now()->subHours(self::HORAS_PARA_REENVIO), $corte]);
     }

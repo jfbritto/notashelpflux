@@ -60,7 +60,7 @@ class EnvioSemRespostaTest extends TestCase
     /** Nota que ficou sem resposta no envio, com idade para a reconciliação. */
     private function semResposta(?string $idade = null, ?string $chave = 'notashelpflux-1-abcdefabcdef'): Nota
     {
-        $nota = Nota::factory()->create(['status' => 'processando', 'notaas_invoice_id' => null]);
+        $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => null]);
         $nota->forceFill([
             'chave_idempotencia' => $chave === null ? null : $chave.$nota->id,
             'created_at' => $idade ?? now()->subHour(),
@@ -97,7 +97,7 @@ class EnvioSemRespostaTest extends TestCase
 
         $this->assertSame(['status' => 'processando'], $retorno);
         $nota->refresh();
-        $this->assertNull($nota->notaas_invoice_id);
+        $this->assertNull($nota->id_no_emissor);
         $this->assertNotNull($nota->chave_idempotencia, 'A chave é gravada antes do envio, para o reenvio usar a mesma.');
     }
 
@@ -115,7 +115,7 @@ class EnvioSemRespostaTest extends TestCase
 
         $this->notaas()->enviar($nota);
 
-        $this->assertSame('inv-original', $nota->fresh()->notaas_invoice_id);
+        $this->assertSame('inv-original', $nota->fresh()->id_no_emissor);
     }
 
     /**
@@ -243,7 +243,7 @@ class EnvioSemRespostaTest extends TestCase
 
         $nota = Nota::sole();
         $this->assertSame('processando', $nota->status);
-        $this->assertNull($nota->notaas_invoice_id);
+        $this->assertNull($nota->id_no_emissor);
     }
 
     public function test_a_api_responde_a_nota_em_emissao(): void
@@ -276,7 +276,7 @@ class EnvioSemRespostaTest extends TestCase
         $nota->refresh();
         $this->assertSame([$chave], EmissorFalso::chavesEnviadas());
         $this->assertSame($chave, $nota->chave_idempotencia);
-        $this->assertNotNull($nota->notaas_invoice_id);
+        $this->assertNotNull($nota->id_no_emissor);
         $this->assertSame('processando', $nota->status);
     }
 
@@ -321,7 +321,7 @@ class EnvioSemRespostaTest extends TestCase
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'recebeu a nota'));
 
         $this->assertSame([$nota->chave_idempotencia], EmissorFalso::chavesEnviadas());
-        $this->assertNotNull($nota->refresh()->notaas_invoice_id);
+        $this->assertNotNull($nota->refresh()->id_no_emissor);
     }
 
     public function test_a_lista_diz_que_o_emissor_nao_confirmou(): void
@@ -342,7 +342,7 @@ class EnvioSemRespostaTest extends TestCase
      */
     public function test_o_webhook_nao_acha_nota_pela_referencia(): void
     {
-        $nota = Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'inv-9', 'notaas_invoice_id' => null]);
+        $nota = Nota::factory()->create(['origem' => 'treinaedu', 'referencia_externa' => 'inv-9', 'id_no_emissor' => null]);
 
         $this->webhookDaNotaas(['event' => 'nfse.issued', 'data' => [
             'invoiceId' => 'desconhecido', 'referencia' => 'inv-9', 'status' => 'issued', 'chNFSe' => '123',

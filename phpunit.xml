@@ -33,6 +33,9 @@
         <!-- Teste que emite nota de verdade é problema fiscal, não bug. -->
         <env name="FISCAL_EMISSOR" value="fake" force="true"/>
         <env name="NOTAAS_API_KEY" value="" force="true"/>
+        <env name="NACIONAL_CERTIFICADO" value="" force="true"/>
+        <env name="NACIONAL_CERTIFICADO_SENHA" value="" force="true"/>
+        <env name="NACIONAL_AMBIENTE" value="producao_restrita" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

@@ -2,11 +2,15 @@
 
 return [
     /*
-     * Emissor ligado: 'notaas' em produção, 'fake' em teste e no E2E.
+     * O gateway das notas NOVAS: 'notaas' ou 'nacional' (o Portal Nacional,
+     * direto, desde 09/12/2026). Cada nota grava o seu em `notas.emissor`, e
+     * consulta, reenvio e cancelamento passam sempre por ele: trocar esta
+     * variável não muda o gateway de nota que já existe.
      *
-     * Teste que emite nota de verdade é problema fiscal, não bug. O falso é
-     * forçado no phpunit.xml, no docker-compose e no ambiente de E2E, e a
-     * chave real nunca entra nesses ambientes.
+     * 'fake' vence tudo, inclusive o gateway gravado na nota: é o emissor
+     * falso de teste e do E2E. Teste que emite nota de verdade é problema
+     * fiscal, não bug. O falso é forçado no phpunit.xml, no docker-compose e
+     * no ambiente de E2E, e chave e certificado reais nunca entram neles.
      */
     'emissor' => env('FISCAL_EMISSOR', 'notaas'),
 
@@ -24,17 +28,65 @@ return [
     ],
 
     /*
+     * Emissão direta pelo Portal Nacional (Sefin Nacional), sem a Notaas.
+     * Ver docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md.
+     *
+     * O certificado A1 da HelpFlux assina o XML e autentica a conexão (TLS
+     * mútuo). O arquivo fica FORA do repositório, legível só pelo usuário do
+     * app, e a senha só no .env: os dois são segredo.
+     */
+    'nacional' => [
+        // 'producao' ou 'producao_restrita' (homologação, sem validade
+        // jurídica). A produção restrita só é usada pelo nacional:testar.
+        'ambiente' => env('NACIONAL_AMBIENTE', 'producao'),
+        'certificado' => env('NACIONAL_CERTIFICADO'),
+        'certificado_senha' => env('NACIONAL_CERTIFICADO_SENHA'),
+        // Opcional: arquivo PEM com a cadeia do certificado do SERVIDOR da
+        // Sefin, para o caso de ela não fechar com as autoridades do sistema.
+        'cadeia_do_servidor' => env('NACIONAL_CADEIA_DO_SERVIDOR'),
+        // A série da DPS é nossa. Faixa de aplicativo próprio: 00001 a
+        // 49999 (a Notaas usa a 01608, o emissor web a 70000). O número sai
+        // da tabela `sequencias` e nunca repete dentro da série (E0014).
+        'serie' => env('NACIONAL_SERIE', '00001'),
+        // Endereços do leiaute 1.01, conferidos na página oficial em
+        // 09/12/2026. O 1.02 (NT 009) tem endereços próprios (/v2).
+        'enderecos' => [
+            'producao' => [
+                'sefin' => 'https://sefin.nfse.gov.br/SefinNacional',
+                'adn' => 'https://adn.nfse.gov.br',
+            ],
+            'producao_restrita' => [
+                'sefin' => 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional',
+                'adn' => 'https://adn.producaorestrita.nfse.gov.br',
+            ],
+        ],
+        // A lista do admin avisa quando o certificado está para vencer.
+        'dias_de_aviso_do_certificado' => 30,
+    ],
+
+    /*
      * O emitente: HELPFLUX SOLUCOES EM TECNOLOGIA LTDA.
      *
-     * CNPJ e município saem impressos em toda nota, não são segredo. O
-     * certificado A1 NÃO está aqui: ele vive na conta da Notaas, que assina.
-     * A inscrição municipal do prestador também não: mandá-la no corpo da
-     * emissão faz a Notaas recusar com E0120.
+     * CNPJ e município saem impressos em toda nota, não são segredo. A
+     * inscrição municipal do prestador não vai em lugar nenhum: mandá-la no
+     * corpo da emissão faz a Notaas recusar com E0120, e a DPS não precisa
+     * dela.
      */
     'prestador' => [
         'cnpj' => env('FISCAL_CNPJ', '58063432000121'),
         'codigo_municipio' => env('FISCAL_IBGE', '3204559'), // Santa Maria de Jetibá-ES
         'nome_municipio' => env('FISCAL_MUNICIPIO', 'Santa Maria de Jetibá'),
+        /*
+         * A situação no Simples Nacional, que vai na DPS do Portal Nacional
+         * (`prest/regTrib`) e precisa bater com o cadastro do Simples na data
+         * da competência (E0160): ME/EPP (3), apurando os tributos pelo
+         * Simples (1), sem regime especial (0). É a da NFS-e real nº 32.
+         */
+        'simples_nacional' => [
+            'op_simp_nac' => 3,
+            'reg_ap_trib_sn' => 1,
+            'reg_esp_trib' => 0,
+        ],
     ],
 
     /*

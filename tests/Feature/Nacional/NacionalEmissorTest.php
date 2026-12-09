@@ -1,0 +1,384 @@
+<?php
+
+namespace Tests\Feature\Nacional;
+
+use App\Models\Nota;
+use App\Services\CancelarNota;
+use App\Services\Emissor\Nacional\DocumentosDaNota;
+use App\Services\Emissor\Nacional\DpsNacional;
+use App\Services\Emissor\Nacional\SefinNacional;
+use App\Services\Emissor\NacionalEmissor;
+use App\Services\EmitirNota;
+use App\Services\ReenviarNota;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\Concerns\FalaComPortalNacionalDeTeste;
+use Tests\TestCase;
+
+/**
+ * O gateway do Portal Nacional contra uma Sefin simulada: emissão,
+ * recusa, falta de resposta, reenvio, cancelamento e consulta. Nenhuma
+ * requisição sai daqui (FalaComPortalNacionalDeTeste).
+ */
+class NacionalEmissorTest extends TestCase
+{
+    use FalaComPortalNacionalDeTeste;
+    use RefreshDatabase;
+
+    private const SEFIN = 'sefin.nacional.test/SefinNacional';
+
+    private const ADN = 'adn.nacional.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->ligarPortalNacionalDeTeste();
+        config(['fiscal.emissor' => 'nacional']);
+    }
+
+    protected function tearDown(): void
+    {
+        Cache::flush();
+        parent::tearDown();
+    }
+
+    public function test_emite_e_guarda_o_xml_e_o_danfse(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste(), 200, ['Content-Type' => 'application/pdf']),
+        ]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame('nacional', $nota->emissor);
+        $this->assertSame(self::CHAVE_DE_TESTE, $nota->id_no_emissor);
+        $this->assertSame(self::CHAVE_DE_TESTE, $nota->chave_acesso);
+        $this->assertSame('7', $nota->numero);
+        $this->assertSame(DpsNacional::id('00001', 1), $nota->chave_idempotencia);
+        $this->assertSame($this->nfseDeTeste(), Storage::disk('local')->get("nfse/{$nota->id}.xml"));
+        $this->assertSame($this->pdfDeTeste(), Storage::disk('local')->get("nfse/{$nota->id}.pdf"));
+        $this->assertSame(DocumentosDaNota::link($nota, 'pdf'), $nota->pdf_url);
+        $this->assertSame(DocumentosDaNota::link($nota, 'xml'), $nota->xml_url);
+
+        // O que foi ao portal é o XML assinado gravado antes do envio.
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST'
+            && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $nota->corpo_enviado);
+        $this->assertStringContainsString('Id="'.$nota->chave_idempotencia.'"', $nota->corpo_enviado);
+        $this->assertStringContainsString('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">', $nota->corpo_enviado);
+    }
+
+    public function test_cada_dps_leva_o_proximo_numero_da_serie(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::sequence()
+                ->push($this->respostaDeEmissao(), 201)
+                ->push($this->respostaDeEmissao(Str::replaceLast('7890', '7891', self::CHAVE_DE_TESTE), '8'), 201),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $primeira = $this->emitir();
+        $segunda = $this->emitir();
+
+        $this->assertSame(DpsNacional::id('00001', 1), $primeira->chave_idempotencia);
+        $this->assertSame(DpsNacional::id('00001', 2), $segunda->chave_idempotencia);
+        $this->assertSame('8', $segunda->numero);
+    }
+
+    public function test_recusa_da_dps_fecha_como_erro_com_o_codigo(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0625', 'Alíquota não deve ser informada'), 400),
+        ]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('erro', $nota->status);
+        $this->assertSame('E0625: Alíquota não deve ser informada', $nota->erro);
+        $this->assertNull($nota->id_no_emissor);
+    }
+
+    /**
+     * Rede, 5xx e erro de certificado não são recusa da nota: ela fica em
+     * processando, com a DPS guardada para o reenvio.
+     */
+    public function test_falha_que_nao_e_da_nota_deixa_em_processando(): void
+    {
+        foreach ([
+            fn () => throw new ConnectionException('cURL error 28: Operation timed out'),
+            Http::response('', 503),
+            Http::response($this->respostaDeRecusa('E1206', 'Certificado revogado'), 400),
+        ] as $resposta) {
+            $this->portal(['POST '.self::SEFIN.'/nfse' => $resposta]);
+
+            $nota = $this->emitir();
+
+            $this->assertSame('processando', $nota->status);
+            $this->assertNull($nota->erro);
+            $this->assertNotNull($nota->chave_idempotencia);
+            $this->assertNotNull($nota->corpo_enviado);
+            $this->assertTrue($nota->aguardaReenvio());
+        }
+    }
+
+    public function test_o_reenvio_pergunta_pela_dps_e_manda_o_mesmo_xml(): void
+    {
+        $this->portal(['POST '.self::SEFIN.'/nfse' => fn () => throw new ConnectionException('timeout')]);
+        $nota = $this->emitir();
+        $corpo = $nota->corpo_enviado;
+
+        $this->portal([
+            'GET '.self::SEFIN.'/dps/'.$nota->chave_idempotencia => Http::response(['erro' => ['codigo' => 'E404']], 404),
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $this->assertTrue(app(ReenviarNota::class)->reenviar($nota));
+
+        $nota->refresh();
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame($corpo, $nota->corpo_enviado);
+        $enviados = Http::recorded()->map(fn ($par) => $par[0]->method().' '.parse_url($par[0]->url(), PHP_URL_PATH))->all();
+        $this->assertSame('GET /SefinNacional/dps/'.$nota->chave_idempotencia, $enviados[0]);
+        $this->assertSame('POST /SefinNacional/nfse', $enviados[1]);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $corpo);
+    }
+
+    /** O primeiro envio gerou a nota e a resposta se perdeu: o reenvio só a busca. */
+    public function test_o_reenvio_acha_a_nota_que_a_dps_gerou_sem_emitir_de_novo(): void
+    {
+        $this->portal(['POST '.self::SEFIN.'/nfse' => fn () => throw new ConnectionException('timeout')]);
+        $nota = $this->emitir();
+
+        $this->portal([
+            'GET '.self::SEFIN.'/dps/*' => Http::response(['chaveAcesso' => self::CHAVE_DE_TESTE]),
+            'GET '.self::SEFIN.'/nfse/'.self::CHAVE_DE_TESTE => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $this->assertTrue(app(ReenviarNota::class)->reenviar($nota));
+
+        $nota->refresh();
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame(self::CHAVE_DE_TESTE, $nota->id_no_emissor);
+        $this->assertNotNull($nota->pdf_url);
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'POST');
+    }
+
+    public function test_dps_repetida_busca_a_nota_que_ela_gerou(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0014', 'DPS já utilizada'), 400),
+            'GET '.self::SEFIN.'/dps/*' => Http::response(['chaveAcesso' => self::CHAVE_DE_TESTE]),
+            'GET '.self::SEFIN.'/nfse/*' => Http::response(['nfseXmlGZipB64' => SefinNacional::compactar($this->nfseDeTeste())]),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame('7', $nota->numero);
+    }
+
+    public function test_sem_certificado_o_primeiro_envio_e_erro_e_nenhum_numero_e_gasto(): void
+    {
+        Http::fake();
+        config(['fiscal.nacional.certificado' => '']);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('erro', $nota->status);
+        $this->assertStringContainsString('não configurado', $nota->erro);
+        $this->assertNull($nota->chave_idempotencia);
+        $this->assertDatabaseCount('sequencias', 0);
+        Http::assertNothingSent();
+    }
+
+    /** O reenvio que perde o certificado no caminho espera: a DPS pode ter gerado nota. */
+    public function test_sem_certificado_o_reenvio_continua_em_processando(): void
+    {
+        Http::fake();
+        config(['fiscal.nacional.certificado' => '']);
+        $nota = Nota::factory()->create(['emissor' => 'nacional', 'chave_idempotencia' => DpsNacional::id('00001', 9)]);
+
+        $this->assertSame(['status' => 'processando'], app(NacionalEmissor::class)->enviar($nota));
+        Http::assertNothingSent();
+    }
+
+    public function test_certificado_de_outro_cnpj_ou_vencido_nao_emite(): void
+    {
+        Http::fake();
+
+        $this->usarCertificadoDeTeste('11222333000181');
+        $this->assertStringContainsString('outro CNPJ', $this->emitir()->erro);
+
+        // Um dia de validade, e o relógio dois dias à frente.
+        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 1);
+        $this->travel(2)->days();
+        $this->assertStringContainsString('venceu', $this->emitir()->erro);
+
+        Http::assertNothingSent();
+    }
+
+    /** O DANFSe que falha na emissão fica para a reconciliação, como o PDF atrasado da Notaas. */
+    public function test_danfse_que_falha_vem_depois_pela_reconciliacao(): void
+    {
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+            'GET '.self::ADN.'/danfse/*' => Http::response('', 502),
+        ]);
+        $nota = $this->emitir();
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertNotNull($nota->xml_url);
+        $this->assertNull($nota->pdf_url);
+
+        $this->portal([
+            'GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['erro' => ['codigo' => 'E404']], 404),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+        $this->reconciliar();
+
+        $this->assertSame(DocumentosDaNota::link($nota, 'pdf'), $nota->refresh()->pdf_url);
+        $this->assertSame('emitida', $nota->status);
+    }
+
+    public function test_cancela_e_guarda_o_evento(): void
+    {
+        $nota = $this->emitida();
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse/'.self::CHAVE_DE_TESTE.'/eventos' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento>ok</evento>')], 201),
+        ]);
+
+        $resultado = app(CancelarNota::class)->cancelar($nota, 'Serviço cobrado em duplicidade');
+
+        $this->assertTrue($resultado['ok']);
+        $this->assertSame('cancelada', $nota->refresh()->status);
+        $this->assertSame('<evento>ok</evento>', Storage::disk('local')->get("nfse/{$nota->id}.cancelamento.xml"));
+        Http::assertSent(function (Request $r) {
+            $pedido = SefinNacional::descompactar($r['pedidoRegistroEventoXmlGZipB64']);
+
+            return str_contains($pedido, 'Id="PRE'.self::CHAVE_DE_TESTE.'101101"')
+                && str_contains($pedido, '<xMotivo>Serviço cobrado em duplicidade</xMotivo>');
+        });
+    }
+
+    public function test_cancelamento_recusado_mostra_o_motivo_e_a_nota_segue_emitida(): void
+    {
+        $nota = $this->emitida();
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse/*/eventos' => Http::response(['erro' => ['codigo' => 'E0840', 'descricao' => 'Prazo de cancelamento expirado']], 400),
+            'GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['erro' => ['codigo' => 'E404']], 404),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $resultado = app(CancelarNota::class)->cancelar($nota, 'Serviço cobrado em duplicidade');
+
+        $this->assertFalse($resultado['ok']);
+        $this->assertStringContainsString('E0840: Prazo de cancelamento expirado', $resultado['mensagem']);
+        $this->assertStringNotContainsString('Notaas', $resultado['mensagem']);
+        $this->assertSame('emitida', $nota->refresh()->status);
+    }
+
+    public function test_motivo_curto_nem_chega_ao_portal(): void
+    {
+        Http::fake();
+
+        $retorno = app(NacionalEmissor::class)->cancelar(self::CHAVE_DE_TESTE, 'duplicada');
+
+        $this->assertSame('erro', $retorno['status']);
+        $this->assertStringContainsString('15 caracteres', $retorno['erro']);
+        Http::assertNothingSent();
+    }
+
+    /** Sem resposta, não se sabe se o evento entrou: a reconciliação pergunta. */
+    public function test_cancelamento_sem_resposta_e_confirmado_pela_reconciliacao(): void
+    {
+        $nota = $this->emitida();
+        $this->portal(['POST '.self::SEFIN.'/nfse/*/eventos' => fn () => throw new ConnectionException('timeout')]);
+
+        $this->assertTrue(app(CancelarNota::class)->cancelar($nota, 'Serviço cobrado em duplicidade')['ok']);
+        $this->assertNotNull($nota->refresh()->cancelamento_solicitado_em);
+
+        $this->portal(['GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento/>')])]);
+        $this->reconciliar();
+
+        $this->assertSame('cancelada', $nota->refresh()->status);
+    }
+
+    /** O pedido sem resposta que não virou evento não chegou: o botão Cancelar volta. */
+    public function test_cancelamento_que_nao_chegou_ao_portal_libera_novo_pedido(): void
+    {
+        $nota = $this->emitida(['cancelamento_solicitado_em' => now()]);
+        $this->portal(['GET '.self::SEFIN.'/nfse/*/eventos/101101/1' => Http::response(['erro' => ['codigo' => 'E404']], 404)]);
+
+        $this->reconciliar();
+
+        $nota->refresh();
+        $this->assertSame('emitida', $nota->status);
+        $this->assertNull($nota->cancelamento_solicitado_em);
+        $this->assertStringContainsString('não chegou ao Portal Nacional', $nota->cancelamento_recusado);
+    }
+
+    /** A rodada da reconciliação, passada a espera dela pelo webhook (30 min). */
+    private function reconciliar(): void
+    {
+        $this->travel(31)->minutes();
+        $this->artisan('notas:reconciliar')->assertSuccessful();
+    }
+
+    private function emitir(): Nota
+    {
+        return app(EmitirNota::class)->emitir(Arr::except(Nota::factory()->raw(), 'status'));
+    }
+
+    /** @param  array<string, mixed>  $atributos */
+    private function emitida(array $atributos = []): Nota
+    {
+        $nota = Nota::factory()->emitida()->create($atributos + [
+            'emissor' => 'nacional',
+            'id_no_emissor' => self::CHAVE_DE_TESTE,
+            'chave_acesso' => self::CHAVE_DE_TESTE,
+        ]);
+        DocumentosDaNota::guardar($nota, 'xml', $this->nfseDeTeste());
+        DocumentosDaNota::guardar($nota, 'pdf', $this->pdfDeTeste());
+
+        return $nota;
+    }
+
+    /**
+     * A Sefin simulada: "MÉTODO host/caminho" com curinga. Pedido sem rota
+     * falha o teste, em vez de cair numa resposta vazia.
+     *
+     * @param  array<string, mixed>  $rotas
+     */
+    private function portal(array $rotas): void
+    {
+        // Cada chamada troca a Sefin inteira: o fake anterior não vale mais.
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+
+        Http::fake(function (Request $pedido, array $opcoes) use ($rotas) {
+            $endereco = parse_url($pedido->url(), PHP_URL_HOST).parse_url($pedido->url(), PHP_URL_PATH);
+
+            foreach ($rotas as $rota => $resposta) {
+                [$metodo, $padrao] = explode(' ', $rota, 2);
+
+                if ($pedido->method() === $metodo && Str::is($padrao, $endereco)) {
+                    return is_callable($resposta) ? $resposta($pedido, $opcoes) : $resposta;
+                }
+            }
+
+            $this->fail("Pedido ao portal sem resposta simulada: {$pedido->method()} {$endereco}");
+        });
+    }
+}

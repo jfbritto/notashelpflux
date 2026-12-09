@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\Nota;
-use App\Services\Emissor\Emissor;
+use App\Services\Emissor\Emissores;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -20,7 +20,7 @@ class VerificarNota
     private const JANELA_SEGUNDOS = 30;
 
     public function __construct(
-        private Emissor $emissor,
+        private Emissores $emissores,
         private FecharNota $fecharNota,
         private ReenviarNota $reenviarNota,
     ) {}
@@ -50,12 +50,12 @@ class VerificarNota
 
             return match (true) {
                 $nota->status === 'erro' => ['ok' => false, 'mensagem' => 'O emissor recusou a nota: '.$nota->erro],
-                filled($nota->notaas_invoice_id) => ['ok' => true, 'mensagem' => 'O emissor recebeu a nota. Ela aparece como emitida assim que a prefeitura autorizar.'],
+                filled($nota->id_no_emissor) => ['ok' => true, 'mensagem' => 'O emissor recebeu a nota. Ela aparece como emitida assim que a prefeitura autorizar.'],
                 default => ['ok' => false, 'mensagem' => 'O emissor ainda não respondeu. A plataforma tenta de novo sozinha a cada 5 minutos, sem duplicar.'],
             };
         }
 
-        $retorno = $this->emissor->consultar($nota->notaas_invoice_id);
+        $retorno = $this->emissores->para($nota)->consultar($nota->id_no_emissor);
         $cancelamentoPendente = $nota->status === 'emitida' && $nota->cancelamento_solicitado_em !== null;
 
         // "Buscar PDF": a nota já está autorizada, só os links faltam.
@@ -87,7 +87,7 @@ class VerificarNota
 
     private function pendente(Nota $nota): bool
     {
-        if (blank($nota->notaas_invoice_id)) {
+        if (blank($nota->id_no_emissor)) {
             return $nota->aguardaReenvio();
         }
 
