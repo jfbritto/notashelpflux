@@ -6,6 +6,7 @@ use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
+use App\Services\Emissor\Nacional\Danfse\Danfse;
 use App\Services\Emissor\Nacional\DocumentosDaNota;
 use App\Services\Emissor\Nacional\DpsNacional;
 use App\Services\Emissor\Nacional\NfseRecebida;
@@ -16,6 +17,7 @@ use App\Support\Sequencia;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Emissão direta pelo Portal Nacional (Sefin Nacional), sem a Notaas.
@@ -157,6 +159,10 @@ class NacionalEmissor implements Emissor
         }
 
         if ($cancelamento->successful()) {
+            if ($nota !== null) {
+                $this->gerarDanfse($nota, Danfse::CANCELADA);
+            }
+
             return ['status' => 'cancelada'];
         }
 
@@ -215,6 +221,7 @@ class NacionalEmissor implements Emissor
                 if ($evento = SefinNacional::descompactar($resposta->json('eventoXmlGZipB64'))) {
                     DocumentosDaNota::arquivar($nota, 'cancelamento.xml', $evento);
                 }
+                $this->gerarDanfse($nota, Danfse::CANCELADA);
             }
 
             return ['status' => 'cancelada'];
@@ -293,8 +300,9 @@ class NacionalEmissor implements Emissor
     }
 
     /**
-     * Os links do XML e do DANFSe, buscando o que ainda não está guardado. O
-     * DANFSe que falhar fica para a reconciliação, como o PDF atrasado da
+     * Os links do XML e do DANFSe, buscando o XML que ainda não está guardado
+     * e gerando dele o DANFSe (DocumentosDaNota::gerarDanfse). Sem o XML não
+     * há DANFSe: os dois ficam para a reconciliação, como o PDF atrasado da
      * Notaas.
      *
      * @return array<string, string>
@@ -310,17 +318,12 @@ class NacionalEmissor implements Emissor
                     DocumentosDaNota::guardar($nota, 'xml', $xml);
                 }
             }
-
-            if (! DocumentosDaNota::existe($nota, 'pdf')) {
-                $pdf = $sefin->danfse($chave);
-                if ($pdf->successful() && str_starts_with($pdf->body(), '%PDF')) {
-                    DocumentosDaNota::guardar($nota, 'pdf', $pdf->body());
-                } else {
-                    Log::warning('Portal Nacional: DANFSe indisponível; a reconciliação tenta de novo', ['nota' => $nota->id, 'status' => $pdf->status()]);
-                }
-            }
         } catch (ConnectionException $e) {
-            Log::warning('Portal Nacional: documentos sem resposta', ['nota' => $nota->id, 'erro' => $e->getMessage()]);
+            Log::warning('Portal Nacional: XML da nota sem resposta', ['nota' => $nota->id, 'erro' => $e->getMessage()]);
+        }
+
+        if (! DocumentosDaNota::existe($nota, 'pdf')) {
+            $this->gerarDanfse($nota);
         }
 
         foreach (['xml', 'pdf'] as $tipo) {
@@ -330,6 +333,24 @@ class NacionalEmissor implements Emissor
         }
 
         return $links;
+    }
+
+    /**
+     * O DANFSe que não sair (XML que ainda não veio, XML que o desenho não
+     * entende) não segura a nota: fica para a reconciliação ou para o
+     * "Buscar PDF", e o erro vai para o log.
+     */
+    private function gerarDanfse(Nota $nota, ?string $situacao = null): void
+    {
+        if (! DocumentosDaNota::existe($nota, 'xml')) {
+            return;
+        }
+
+        try {
+            DocumentosDaNota::gerarDanfse($nota, $situacao);
+        } catch (Throwable $e) {
+            Log::error('Portal Nacional: DANFSe não gerado', ['nota' => $nota->id, 'erro' => $e->getMessage()]);
+        }
     }
 
     /**

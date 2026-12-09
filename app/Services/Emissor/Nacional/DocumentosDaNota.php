@@ -3,6 +3,7 @@
 namespace App\Services\Emissor\Nacional;
 
 use App\Models\Nota;
+use App\Services\Emissor\Nacional\Danfse\Danfse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
@@ -49,5 +50,21 @@ final class DocumentosDaNota
     public static function existe(Nota $nota, string $tipo): bool
     {
         return Storage::disk('local')->exists(self::caminho($nota, $tipo));
+    }
+
+    /**
+     * Gera o DANFSe do XML guardado e o guarda como o PDF da nota, no lugar
+     * do anterior (a nota cancelada ganha a marca d'água no mesmo link).
+     * Desde a NT 008 (03/08/2026) a API de DANFSe do ADN está suspensa, e o
+     * documento auxiliar é de quem emite. O município do tomador vem da nota,
+     * como a Notaas faz com o que recebe na emissão: o XML só traz o código.
+     */
+    public static function gerarDanfse(Nota $nota, ?string $situacao = null): string
+    {
+        $municipios = filled($nota->tomador_ibge) && filled($nota->tomador_cidade)
+            ? [(string) $nota->tomador_ibge => [(string) $nota->tomador_cidade, (string) $nota->tomador_uf]]
+            : [];
+
+        return self::guardar($nota, 'pdf', Danfse::gerar((string) Storage::disk('local')->get(self::caminho($nota, 'xml')), $municipios, $situacao));
     }
 }

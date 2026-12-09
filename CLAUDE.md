@@ -112,10 +112,14 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 - Mesmo na produção restrita o tomador precisa existir na Receita (E0207,
   regras 258 e 264) e não pode ser o prestador (260). O `nacional:testar` usa
   o CNPJ público do Banco do Brasil, com endereço em Brasília.
-- O DANFSe do ADN estava fora em 09/12/2026 (503 na produção, 404 na
-  restrita). A nota sai com o XML e o PDF vem depois (reconciliação no
-  primeiro dia e "Buscar PDF"); conferir com `nacional:testar` antes da
-  virada.
+- A API de DANFSe do ADN está suspensa desde a NT 008 v1.02 (03/08/2026):
+  quem emite gera o próprio. O nosso sai do XML da nota
+  (`Nacional/Danfse`), igual ao pixel ao da Notaas (Typst, Liberation Sans
+  2.1; medidas e procedência em `resources/danfse/README.md`). Sem o XML
+  não há PDF: os dois vêm na reconciliação ou no "Buscar PDF". A nota
+  cancelada ganha o PDF de novo, no mesmo link, com a marca d'água.
+- O XML do nacional só traz o código do município do tomador: o nome no
+  DANFSe vem da nota (`tomador_cidade`), como a Notaas faz com o que recebe.
 
 - Sem `pAliq` para ME/EPP do Simples com ISS não retido (E0625). Os 2,01%
   do perfil são para a Notaas, que calcula do lado dela.
@@ -129,8 +133,6 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   70000). O número sai de `Sequencia`, um por ambiente.
 - A mesma DPS duas vezes dá E0014: a nota já existe, e `GET /dps/{id}` traz a
   chave. O reenvio pergunta antes de mandar o mesmo XML de novo.
-- O DANFSe sai do ADN (`/danfse/{chave}`), não da Sefin, e pode falhar na
-  hora: a reconciliação vai atrás no primeiro dia.
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
   pedido sem resposta que não virou evento não chegou: a reconciliação
   libera o botão Cancelar de novo.
@@ -142,6 +144,7 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 | `app/Services/` | `EmitirNota` (tela e API), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao` |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
 | `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador` |
+| `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |
 | `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
 | `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado) |
 | `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar` |

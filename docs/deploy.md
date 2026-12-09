@@ -262,10 +262,9 @@ muda. A virada é só no `.env`, nesta ordem, feita pelo João.
    também o documento precisa existir na Receita e o município bater com o
    cadastro. Se uma volta parar no meio, `--cancelar=<chave>` cancela a nota
    que ficou. Feito do Mac em 09/12/2026: emissão, consulta e cancelamento
-   funcionaram nos três perfis; o DANFSe do ADN estava fora do ar (503 na
-   produção, 404 na restrita). **Antes da virada, rode a volta de novo e
-   confira que o DANFSe veio**, senão as notas saem só com o XML até ele
-   voltar.
+   funcionaram nos três perfis. O DANFSe não depende do servidor nem do
+   ADN (a API dele está suspensa desde a NT 008): sai do XML, aqui, e o
+   `nacional:testar` grava o dele em `danfse.pdf`.
 
    Se a conexão der `cURL error 60`, o certificado do servidor da Sefin não
    fecha com as autoridades do Ubuntu: salve a cadeia dele num PEM fora do
@@ -284,8 +283,8 @@ Depois da virada:
 - O XML e o DANFSe de cada nota ficam em `storage/app/private/nfse/` e saem
   por link assinado sem validade (`/documentos/{nota}/{pdf|xml}`). O backup
   das 03:00 é só do banco; se os arquivos se perderem, a chave de acesso
-  traz os dois de volta da Sefin e do ADN. **Trocar o `APP_KEY` quebra os
-  links já enviados aos clientes.**
+  traz o XML de volta da Sefin, e o DANFSe é gerado dele de novo. **Trocar
+  o `APP_KEY` quebra os links já enviados aos clientes.**
 - O certificado A1 vale um ano. O admin vê o aviso na lista 30 dias antes;
   a troca é refazer o passo 1 com o arquivo novo (a senha muda junto, se
   mudar) e rodar `nacional:certificado`. O aviso some em até uma hora.

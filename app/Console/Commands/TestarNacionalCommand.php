@@ -6,6 +6,7 @@ use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
+use App\Services\Emissor\Nacional\Danfse\Danfse;
 use App\Services\Emissor\Nacional\DpsNacional;
 use App\Services\Emissor\Nacional\EsquemaNacional;
 use App\Services\Emissor\Nacional\NfseRecebida;
@@ -14,10 +15,11 @@ use App\Services\Emissor\Nacional\SefinNacional;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * A volta completa na PRODUÇÃO RESTRITA da Sefin, que é o ambiente de
- * testes do Portal Nacional: emite, busca o XML e o DANFSe e cancela. Nota
+ * testes do Portal Nacional: emite, busca o XML, gera o DANFSe e cancela. Nota
  * de lá não tem valor fiscal.
  *
  *   php artisan nacional:testar --so-validar       monta, assina e valida, sem enviar
@@ -143,12 +145,13 @@ class TestarNacionalCommand extends Command
         $consulta = $sefin->consultarNfse($chave);
         $this->line('Consulta pela chave: HTTP '.$consulta->status());
 
-        $pdf = $sefin->danfse($chave);
-        if ($pdf->successful() && str_starts_with($pdf->body(), '%PDF')) {
-            Storage::disk('local')->put("{$pasta}/danfse.pdf", $pdf->body());
-            $this->info('DANFSe: '.Storage::disk('local')->path("{$pasta}/danfse.pdf"));
-        } else {
-            $this->warn("DANFSe indisponível agora (HTTP {$pdf->status()}); em produção a reconciliação tenta de novo.");
+        // O DANFSe sai do XML, aqui (a API do ADN está suspensa desde a
+        // NT 008): o mesmo que as notas de verdade levam.
+        try {
+            Storage::disk('local')->put("{$pasta}/danfse.pdf", Danfse::gerar($xml));
+            $this->info('DANFSe gerado: '.Storage::disk('local')->path("{$pasta}/danfse.pdf"));
+        } catch (Throwable $e) {
+            $this->warn('DANFSe não gerado: '.$e->getMessage());
         }
 
         if ($this->option('sem-cancelar')) {

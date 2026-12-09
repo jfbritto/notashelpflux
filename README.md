@@ -22,7 +22,8 @@ em cada nota (`notas.emissor`):
 - **Portal Nacional direto** (`nacional`, desde 12/2026): a plataforma assina
   a DPS com o certificado A1 da HelpFlux e fala com a Sefin Nacional, sem
   intermediário. O XML e o DANFSe ficam guardados aqui e saem por link
-  assinado. Desenho em
+  assinado. O DANFSe é gerado aqui, do XML, igual ao da Notaas (a API do
+  ADN que o servia está suspensa desde a NT 008). Desenho em
   [docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md](docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md).
 
 Uma nota nunca troca de caminho depois de criada: a que nasceu na Notaas é
