@@ -20,7 +20,30 @@ class Emissores
 {
     public const GATEWAYS = ['notaas', 'nacional'];
 
+    /** Como cada gateway aparece na tela. */
+    public const ROTULOS = [
+        'notaas' => 'Notaas',
+        'nacional' => 'Portal Nacional',
+        'fake' => 'Emissor de teste',
+    ];
+
     public function __construct(private Container $app) {}
+
+    /**
+     * Os gateways que o admin pode escolher na emissão manual (09/12/2026),
+     * com o rótulo de cada um. A Notaas sempre; o Portal Nacional só com o
+     * certificado A1 configurado, porque sem ele a nota sairia com erro.
+     *
+     * @return array<string, string>
+     */
+    public static function disponiveis(): array
+    {
+        return array_filter(
+            ['notaas' => self::ROTULOS['notaas'], 'nacional' => self::ROTULOS['nacional']],
+            fn (string $gateway) => $gateway !== 'nacional' || filled(config('fiscal.nacional.certificado')),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
 
     /** O emissor de uma nota que já existe: o que ela gravou. */
     public function para(Nota $nota): Emissor
@@ -40,7 +63,8 @@ class Emissores
     }
 
     /**
-     * O gateway de uma nota que vai nascer: o de FISCAL_EMISSOR.
+     * O gateway de uma nota que vai nascer: o que o admin escolheu na tela
+     * ou, sem escolha, o de FISCAL_EMISSOR. O falso vence a escolha também.
      *
      * Exceção: no perfil que exige o endereço do tomador (software e
      * desenvolvimento), a nota que ficou sem ele mesmo depois de consultar a
@@ -52,12 +76,17 @@ class Emissores
      * Notaas; o 1.02, em uso desde 09/12/2026, aceita.
      *
      * @param  array<string, mixed>  $dados  colunas da nota
+     * @param  ?string  $escolhido  um de GATEWAYS, vindo da emissão manual
      */
-    public function paraNovaNota(array $dados): string
+    public function paraNovaNota(array $dados, ?string $escolhido = null): string
     {
-        $padrao = (string) config('fiscal.emissor');
+        if (config('fiscal.emissor') === 'fake') {
+            return 'fake';
+        }
 
-        if ($padrao === 'nacional' && EnderecoDoTomador::exigido($dados) && ! EnderecoDoTomador::completo($dados)) {
+        $gateway = self::gatewayDesejado($escolhido);
+
+        if ($gateway === 'nacional' && EnderecoDoTomador::exigido($dados) && ! EnderecoDoTomador::completo($dados)) {
             Log::warning('Nota sem o endereço que o Portal Nacional exige: vai pela Notaas', [
                 'origem' => $dados['origem'] ?? null,
                 'referencia' => $dados['referencia_externa'] ?? null,
@@ -67,6 +96,12 @@ class Emissores
             return 'notaas';
         }
 
-        return $padrao;
+        return $gateway;
+    }
+
+    /** O escolhido, se for um gateway de verdade; senão, o de FISCAL_EMISSOR. */
+    public static function gatewayDesejado(?string $escolhido): string
+    {
+        return in_array($escolhido, self::GATEWAYS, true) ? $escolhido : (string) config('fiscal.emissor');
     }
 }

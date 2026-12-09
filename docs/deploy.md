@@ -213,8 +213,10 @@ A senha aparece uma vez só, na saída do comando.
 Desde 12/2026 a plataforma emite também direto na Sefin Nacional, com o
 certificado A1 da HelpFlux (desenho em
 `docs/superpowers/specs/2026-12-09-emissao-direta-portal-nacional.md`). O
-código vai para produção desligado: enquanto `FISCAL_EMISSOR=notaas`, nada
-muda. A virada é só no `.env`, nesta ordem, feita pelo João.
+código vai para produção desligado: enquanto `FISCAL_EMISSOR=notaas`, as notas
+da API e as da emissora seguem pela Notaas. Com o certificado configurado, o
+admin já pode escolher o portal na emissão manual, nota a nota. A virada é só
+no `.env`, nesta ordem, feita pelo João.
 
 1. **O certificado no servidor**, fora do app e do git. O `deploy` lê (a
    reconciliação roda no cron dele) e o php-fpm lê pelo grupo `www-data`.

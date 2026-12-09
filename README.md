@@ -14,8 +14,10 @@ vários emitentes: são origens do mesmo emitente. A plataforma existe para não
 escrever o módulo de nota fiscal uma terceira vez e para tirar a emissão manual
 do portal nacional.
 
-Há dois caminhos até a prefeitura, escolhidos por `FISCAL_EMISSOR` e gravados
-em cada nota (`notas.emissor`):
+Há dois caminhos até a prefeitura, gravados em cada nota (`notas.emissor`). As
+notas da API vão pelo de `FISCAL_EMISSOR`; na emissão manual, o admin escolhe
+entre os dois quando o certificado A1 está configurado (a emissora segue o
+padrão). A lista mostra o emissor de cada nota ao admin.
 
 - **Notaas** (`notaas`): ela assina e fala com o Portal Nacional. O plano
   grátis dá 20 notas por mês.
@@ -33,8 +35,8 @@ consultada e cancelada pela Notaas, mesmo com o padrão já no nacional.
 
 No ar em notas.helpflux.com.br desde agosto/2026.
 
-- **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros,
-  repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
+- **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
+  (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
   preenche o cliente pela Receita (BrasilAPI, com o minhareceita.org de
   reserva), e o CEP completa a cidade e o código IBGE.
 - **Fechamento da nota** pelo webhook da Notaas (`/webhooks/notaas`, de pé

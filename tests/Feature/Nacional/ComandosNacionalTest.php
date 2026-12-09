@@ -117,6 +117,15 @@ class ComandosNacionalTest extends TestCase
         $this->assertNull($this->avisoNaLista(User::factory()->create()));
     }
 
+    /** Com o certificado, o admin pode escolher o portal na tela: o aviso vale mesmo com a Notaas como padrão. */
+    public function test_o_aviso_vale_com_o_portal_so_como_escolha_da_tela(): void
+    {
+        config(['fiscal.emissor' => 'notaas']);
+        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+
+        $this->assertStringContainsString('Renove e troque o .pfx', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
+    }
+
     public function test_sem_aviso_com_certificado_folgado_ou_sem_o_nacional_em_uso(): void
     {
         $admin = User::factory()->create(['papel' => 'admin']);

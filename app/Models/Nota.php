@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Emissor\Emissores;
 use App\Support\Documento;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -43,6 +44,12 @@ class Nota extends Model
     public function painelDoEmissor(): string
     {
         return $this->emissor === 'nacional' ? 'Emissor Nacional (nfse.gov.br)' : 'painel da Notaas';
+    }
+
+    /** O gateway da nota como a lista mostra. */
+    public function rotuloDoEmissor(): string
+    {
+        return Emissores::ROTULOS[$this->emissor] ?? ucfirst((string) $this->emissor);
     }
 
     /**

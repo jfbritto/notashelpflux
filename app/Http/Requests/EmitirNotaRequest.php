@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\ValidCpfCnpj;
+use App\Services\Emissor\Emissores;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,10 +30,23 @@ class EmitirNotaRequest extends FormRequest
         if (str_contains($valor, ',')) {
             $this->merge(['valor' => str_replace(['R$', ' ', '.', ','], ['', '', '', '.'], $valor)]);
         }
+
+        // Só o admin escolhe por onde a nota sai; a emissora segue o
+        // FISCAL_EMISSOR, mesmo que o campo chegue no corpo.
+        if (! $this->user()?->ehAdmin()) {
+            $this->merge(['emissor' => null]);
+        }
     }
 
     public function rules(): array
     {
+        // Pelo Portal Nacional, o software e o desenvolvimento exigem o
+        // endereço inteiro do tomador (E0239). Escolhido o portal, a falta é
+        // recusada aqui, e não desviada em silêncio para a Notaas
+        // (Emissores::paraNovaNota), o que contrariaria a escolha.
+        $exigeEndereco = Rule::requiredIf(fn () => $this->input('emissor') === 'nacional'
+            && (bool) config('fiscal.perfis.'.$this->input('perfil').'.exige_endereco_do_tomador'));
+
         return [
             // O formulário escolhe ENTRE os perfis definidos no servidor, e
             // nunca os códigos em si. Perfil desconhecido é recusado aqui, e
@@ -45,14 +59,14 @@ class EmitirNotaRequest extends FormRequest
             'tomador_nome' => ['required', 'string', 'max:255'],
             'tomador_email' => ['nullable', 'email', 'max:255'],
 
-            'tomador_cep' => ['nullable', 'string', 'max:9'],
-            'tomador_logradouro' => ['nullable', 'string', 'max:255'],
+            'tomador_cep' => [$exigeEndereco, 'nullable', 'string', 'max:9'],
+            'tomador_logradouro' => [$exigeEndereco, 'nullable', 'string', 'max:255'],
             'tomador_numero' => ['nullable', 'string', 'max:20'],
             'tomador_complemento' => ['nullable', 'string', 'max:255'],
-            'tomador_bairro' => ['nullable', 'string', 'max:255'],
+            'tomador_bairro' => [$exigeEndereco, 'nullable', 'string', 'max:255'],
             'tomador_cidade' => ['required', 'string', 'max:255'],
             'tomador_uf' => ['required', 'string', 'size:2'],
-            'tomador_ibge' => ['nullable', 'string', 'size:7'],
+            'tomador_ibge' => [$exigeEndereco, 'nullable', 'string', 'size:7'],
 
             // Onde o atendimento foi feito. Vira o local da prestação, que pode
             // divergir do município onde o ISS é devido.
@@ -63,6 +77,11 @@ class EmitirNotaRequest extends FormRequest
             // O teto é o da coluna (decimal 10,2), como na API: passar dele
             // era erro de banco, uma tela de erro em vez de uma recusa.
             'valor' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
+
+            // Por onde a nota sai, entre os gateways disponíveis. Vazio segue
+            // o FISCAL_EMISSOR. Não é código fiscal: a tributação continua
+            // saindo de config/fiscal.php pelo perfil.
+            'emissor' => ['nullable', Rule::in(array_keys(Emissores::disponiveis()))],
 
             // O identificador do formulário aberto, contra o clique duplo.
             // Opcional: uma tela aberta antes do deploy chega sem ele.
@@ -93,6 +112,11 @@ class EmitirNotaRequest extends FormRequest
             'local_prestacao_ibge.required' => 'Escolha onde o atendimento foi feito (o CEP preenche o município).',
             'tomador_cidade.required' => 'A cidade do cliente é obrigatória na nota.',
             'tomador_uf.required' => 'A UF do cliente é obrigatória na nota.',
+            'emissor.in' => 'Esse emissor não está disponível agora.',
+            'tomador_cep.required' => 'O Portal Nacional exige o CEP do cliente neste serviço.',
+            'tomador_logradouro.required' => 'O Portal Nacional exige o logradouro do cliente neste serviço.',
+            'tomador_bairro.required' => 'O Portal Nacional exige o bairro do cliente neste serviço.',
+            'tomador_ibge.required' => 'Não achamos o município pelo CEP, e o Portal Nacional exige ele neste serviço. Confira o CEP.',
         ];
     }
 }
