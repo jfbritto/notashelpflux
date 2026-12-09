@@ -9,7 +9,7 @@ use DOMElement;
 
 /**
  * O pedido de registro do evento 101101 (cancelamento pelo emitente), no
- * leiaute 1.01, ainda sem assinatura.
+ * leiaute 1.02, ainda sem assinatura.
  *
  * O id é "PRE" + chave de acesso (50) + código do evento (6), e o motivo
  * tem de 15 a 255 caracteres (TSMotivo). O código do motivo vai 9

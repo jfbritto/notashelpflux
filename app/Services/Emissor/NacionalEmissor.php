@@ -272,8 +272,10 @@ class NacionalEmissor implements Emissor
         $chave = $nfse?->chave ?? $chave;
 
         // Sem a chave não há elo com a nota do portal. Fica em processando, e
-        // a reconciliação pergunta pela DPS.
-        if (! preg_match('/^\d{50}$/', $chave)) {
+        // a reconciliação pergunta pela DPS. A chave do 1.02 tem letras
+        // (ChaveDeAcesso): com o padrão só de dígitos, a nota emitida ficaria
+        // em processando para sempre.
+        if (! preg_match('/^[0-9A-Z]{50}$/', $chave)) {
             Log::error('Portal Nacional: resposta de emissão sem chave de acesso', ['nota' => $nota->id, 'dps' => $nota->chave_idempotencia]);
 
             return ['status' => 'processando'];

@@ -257,7 +257,15 @@ muda. A virada é só no `.env`, nesta ordem, feita pelo João.
    O `nacional:testar` só fala com a produção restrita, mesmo com
    `NACIONAL_AMBIENTE=producao`, e nota de lá não tem valor fiscal. Os
    arquivos ficam em `storage/app/private/nacional-teste/` para comparar o
-   DANFSe com o de uma nota do portal (`pdftotext -layout`).
+   DANFSe com o de uma nota do portal (`pdftotext -layout`). O tomador de
+   teste é o CNPJ público do Banco do Brasil, com endereço em Brasília: lá
+   também o documento precisa existir na Receita e o município bater com o
+   cadastro. Se uma volta parar no meio, `--cancelar=<chave>` cancela a nota
+   que ficou. Feito do Mac em 09/12/2026: emissão, consulta e cancelamento
+   funcionaram nos três perfis; o DANFSe do ADN estava fora do ar (503 na
+   produção, 404 na restrita). **Antes da virada, rode a volta de novo e
+   confira que o DANFSe veio**, senão as notas saem só com o XML até ele
+   voltar.
 
    Se a conexão der `cURL error 60`, o certificado do servidor da Sefin não
    fecha com as autoridades do Ubuntu: salve a cadeia dele num PEM fora do
@@ -283,6 +291,12 @@ Depois da virada:
   mudar) e rodar `nacional:certificado`. O aviso some em até uma hora.
 - O contador "Notaas neste mês" passa a contar só as notas que foram pela
   Notaas.
+- Nota de software ou desenvolvimento precisa do endereço inteiro do tomador
+  no portal (E0239). Os SaaS não mandam o IBGE: na criação, o
+  `EnderecoDoTomador` busca o CNPJ na Receita (ou o CEP no ViaCEP, para CPF).
+  A nota que ainda assim ficar sem endereço vai pela Notaas, com um aviso no
+  log (`laravel.log`, "vai pela Notaas"), então a Notaas continua ligada.
+- A produção usa o leiaute 1.02 em `https://sefin.nfse.gov.br/v2`.
 
 ## Ligar um SaaS à API
 

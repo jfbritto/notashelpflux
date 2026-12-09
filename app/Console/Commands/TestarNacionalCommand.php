@@ -11,7 +11,6 @@ use App\Services\Emissor\Nacional\EsquemaNacional;
 use App\Services\Emissor\Nacional\NfseRecebida;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
 use App\Services\Emissor\Nacional\SefinNacional;
-use App\Support\Sequencia;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Storage;
@@ -24,10 +23,11 @@ use Illuminate\Support\Facades\Storage;
  *   php artisan nacional:testar --so-validar       monta, assina e valida, sem enviar
  *   php artisan nacional:testar                    emite e cancela (perfil software)
  *   php artisan nacional:testar --perfil=nutricao --sem-cancelar
+ *   php artisan nacional:testar --sem-endereco     tomador sem endereço
+ *   php artisan nacional:testar --cancelar=<chave> só cancela uma nota de teste
  *
  * O ambiente é fixo, e não o de NACIONAL_AMBIENTE: este comando não tem
- * caminho para a produção. Não grava nota nenhuma; a numeração da série é a
- * da produção restrita, separada da de produção (Sequencia), e os arquivos
+ * caminho para a produção. Não toca o banco, e os arquivos
  * ficam em storage/app/private/nacional-teste para comparar com o DANFSe de
  * uma nota do portal (pdftotext -layout).
  */
@@ -38,9 +38,14 @@ class TestarNacionalCommand extends Command
     protected $signature = 'nacional:testar
         {--perfil=software : perfil fiscal de config/fiscal.php}
         {--valor=1.00 : valor do serviço}
-        {--cpf=52998224725 : CPF do tomador (pessoa física, sem endereço)}
+        {--cnpj=00000000000191 : CNPJ do tomador; precisa existir na Receita (regra 258)}
+        {--cpf= : CPF do tomador, no lugar do CNPJ (precisa existir na Receita, regra 264)}
+        {--ibge=5300108 : município do endereço do tomador; com CNPJ, o do cadastro dele (E0244)}
+        {--cep=70040912 : CEP do endereço do tomador}
+        {--sem-endereco : tomador sem endereço, para ver a regra 282 do Anexo I}
         {--so-validar : só monta, assina e valida contra o esquema, sem enviar}
-        {--sem-cancelar : deixa a nota de teste emitida}';
+        {--sem-cancelar : deixa a nota de teste emitida}
+        {--cancelar= : só cancela a nota de teste desta chave (a que ficou de uma volta interrompida)}';
 
     protected $description = 'Emite e cancela uma NFS-e na produção restrita do Portal Nacional (sem valor fiscal)';
 
@@ -69,8 +74,22 @@ class TestarNacionalCommand extends Command
         }
 
         $sefin = new SefinNacional($certificado, self::AMBIENTE);
+
+        if (filled($this->option('cancelar'))) {
+            try {
+                return $this->cancelar($sefin, $certificado, (string) $this->option('cancelar'), 'nacional-teste/cancelamento-'.now('America/Sao_Paulo')->format('Ymd-His'));
+            } catch (ConnectionException $e) {
+                $this->error('Sem resposta da produção restrita: '.$e->getMessage());
+
+                return self::FAILURE;
+            }
+        }
         $serie = (string) config('fiscal.nacional.serie');
-        $numero = $this->option('so-validar') ? 999999999 : Sequencia::proximo('dps:'.self::AMBIENTE.':'.$serie);
+        // O número da DPS na produção restrita vem do relógio, e não da
+        // Sequencia: o Mac e o servidor testam com o mesmo CNPJ e a mesma
+        // série, e um contador em cada banco repetiria números (E0014). A
+        // produção tem a numeração dela, e o portal separa os ambientes.
+        $numero = $this->option('so-validar') ? 999999999 : (int) now('America/Sao_Paulo')->format('ymdHis');
         $dps = AssinaturaXml::assinar(
             (new DpsNacional)->montar($this->notaDeTeste($perfil), $serie, $numero, $sefin->tipoDeAmbiente(), now()),
             'infDPS',
@@ -83,13 +102,13 @@ class TestarNacionalCommand extends Command
         $this->line('DPS '.DpsNacional::id($serie, $numero).' montada e assinada: '.Storage::disk('local')->path("{$pasta}/dps.xml"));
 
         if ($erros !== []) {
-            $this->error('A DPS não passa no esquema 1.01:');
+            $this->error('A DPS não passa no esquema '.DpsNacional::VERSAO.':');
             array_map(fn ($erro) => $this->line("  {$erro}"), $erros);
 
             return self::FAILURE;
         }
 
-        $this->info('A DPS passa no esquema 1.01.');
+        $this->info('A DPS passa no esquema '.DpsNacional::VERSAO.'.');
 
         if ($this->option('so-validar')) {
             return self::SUCCESS;
@@ -117,13 +136,14 @@ class TestarNacionalCommand extends Command
 
         $xml = (string) SefinNacional::descompactar($resposta->json('nfseXmlGZipB64'));
         $nfse = NfseRecebida::doXml($xml);
+        $chave = $nfse?->chave ?: (string) $resposta->json('chaveAcesso');
         Storage::disk('local')->put("{$pasta}/nfse.xml", $xml);
-        $this->info("NFS-e emitida: nº {$nfse->numero}, chave {$nfse->chave}.");
+        $this->info('NFS-e emitida: nº '.($nfse?->numero ?? '?').", chave {$chave}.");
 
-        $consulta = $sefin->consultarNfse($nfse->chave);
+        $consulta = $sefin->consultarNfse($chave);
         $this->line('Consulta pela chave: HTTP '.$consulta->status());
 
-        $pdf = $sefin->danfse($nfse->chave);
+        $pdf = $sefin->danfse($chave);
         if ($pdf->successful() && str_starts_with($pdf->body(), '%PDF')) {
             Storage::disk('local')->put("{$pasta}/danfse.pdf", $pdf->body());
             $this->info('DANFSe: '.Storage::disk('local')->path("{$pasta}/danfse.pdf"));
@@ -135,12 +155,17 @@ class TestarNacionalCommand extends Command
             return self::SUCCESS;
         }
 
+        return $this->cancelar($sefin, $certificado, $chave, $pasta);
+    }
+
+    private function cancelar(SefinNacional $sefin, Certificado $certificado, string $chave, string $pasta): int
+    {
         $pedido = AssinaturaXml::assinar(
-            (new PedidoDeCancelamento)->montar($nfse->chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
+            (new PedidoDeCancelamento)->montar($chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
             'infPedReg',
             $certificado,
         );
-        $cancelamento = $sefin->registrarEvento($nfse->chave, $pedido);
+        $cancelamento = $sefin->registrarEvento($chave, $pedido);
 
         if ($cancelamento->status() !== 201) {
             $this->error("Cancelamento recusado (HTTP {$cancelamento->status()}):");
@@ -150,7 +175,7 @@ class TestarNacionalCommand extends Command
         }
 
         Storage::disk('local')->put("{$pasta}/cancelamento.xml", (string) SefinNacional::descompactar($cancelamento->json('eventoXmlGZipB64')));
-        $evento = $sefin->consultarEvento($nfse->chave, PedidoDeCancelamento::EVENTO);
+        $evento = $sefin->consultarEvento($chave, PedidoDeCancelamento::EVENTO);
         $this->info('Nota cancelada; consulta do evento: HTTP '.$evento->status().'.');
 
         return self::SUCCESS;
@@ -159,12 +184,29 @@ class TestarNacionalCommand extends Command
     /** Uma nota que não vai para o banco: só alimenta a DPS. */
     private function notaDeTeste(string $perfil): Nota
     {
-        return new Nota([
+        // forceFill e não o construtor: o fill confere as colunas da tabela
+        // no banco, e esta nota nunca vai para lá.
+        return (new Nota)->forceFill([
             'origem' => 'manual',
             'perfil' => $perfil,
-            'tomador_tipo' => 'pf',
-            'tomador_documento' => (string) $this->option('cpf'),
+            // Mesmo na produção restrita o documento do tomador precisa
+            // existir no cadastro da Receita (regras 258 e 264), e não pode
+            // ser o do prestador (260). O padrão é o CNPJ do Banco do Brasil,
+            // público e de uso comum em homologação: nem dado pessoal nem de
+            // cliente. Recusa E0207 com CPF inventado em 09/12/2026.
+            'tomador_tipo' => filled($this->option('cpf')) ? 'pf' : 'pj',
+            'tomador_documento' => (string) ($this->option('cpf') ?: $this->option('cnpj')),
             'tomador_nome' => 'Tomador de Teste Velunora',
+            // No software o IBS incide no endereço do tomador, e a regra 282
+            // o exige (DpsNacional). Com CNPJ, o município precisa ser o do
+            // cadastro dele (E0244): o padrão é Brasília, o do Banco do Brasil.
+            ...($this->option('sem-endereco') ? [] : [
+                'tomador_cep' => (string) $this->option('cep'),
+                'tomador_logradouro' => 'Endereço de Teste',
+                'tomador_numero' => 'S/N',
+                'tomador_bairro' => 'Centro',
+                'tomador_ibge' => (string) $this->option('ibge'),
+            ]),
             'local_prestacao_ibge' => config('fiscal.prestador.codigo_municipio'),
             'descricao' => 'Teste de integração com o Portal Nacional, sem valor fiscal',
             'valor' => (float) $this->option('valor'),

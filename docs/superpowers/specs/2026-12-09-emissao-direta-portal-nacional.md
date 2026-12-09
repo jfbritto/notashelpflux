@@ -22,13 +22,15 @@ então o cadastro está ativo.
    séries de DPS diferentes, o portal não reconhece a repetição, e o mesmo
    serviço sairia em duas notas.
 3. **Notas novas** vão pelo gateway de `FISCAL_EMISSOR` (`notaas` ou
-   `nacional`); `fake` continua vencendo tudo nos testes e no E2E. Exceção: o
-   tomador com CNPJ alfanumérico vai pela Notaas enquanto o nacional estiver no
-   leiaute 1.01, cujo esquema só aceita CNPJ numérico.
-4. **Leiaute 1.01**, no endereço `SefinNacional`. O 1.02 (NT 009) entrou em
-   produção em 08/12/2026 num endereço próprio (`/v2`), e o 1.01 segue até uma
-   data que ainda será anunciada. É o leiaute das nossas notas reais e o que a
-   Notaas usa. A troca para o 1.02 é outro trabalho.
+   `nacional`); `fake` continua vencendo tudo nos testes e no E2E. Exceção: no
+   software e no desenvolvimento, a nota cujo tomador ficou sem endereço
+   completo mesmo depois de consultar a Receita vai pela Notaas (E0239).
+4. **Leiaute 1.02 (NT 009)**, em `/v2` na produção. Começou no 1.01, mas na
+   etapa 0 (09/12/2026) a produção restrita, que tem um endereço só, já
+   recusava o 1.01 (E1235): ela aceita só o 1.02 desde 07/12/2026. O 1.01
+   segue na produção até uma data a anunciar, então ir direto ao 1.02 evita
+   refazer o trabalho. O 1.02 aceita o CNPJ alfanumérico, e a chave de acesso
+   dele tem letras no código final.
 5. **Idempotência pelo id da DPS.** A série é nossa (`NACIONAL_SERIE`, padrão
    00001; a faixa de aplicativo próprio vai de 00001 a 49999; a Notaas usa a
    01608 e o emissor web a 70000) e o número sai de uma sequência no banco. O
@@ -73,8 +75,8 @@ então o cadastro está ativo.
 ## 4. Testes e validação
 
 - Nenhum teste fala com o portal: `Http::preventStrayRequests`, certificado
-  autoassinado gerado no teste e o XML validado contra o XSD oficial 1.01
-  (`resources/nacional/xsd/1.01`).
+  autoassinado gerado no teste e o XML validado contra o XSD oficial 1.02
+  (`resources/nacional/xsd/1.02`).
 - A produção restrita (homologação, sem validade jurídica) só é usada pelo
   comando manual `nacional:testar`, que se recusa a falar com a produção.
 - Antes de virar `FISCAL_EMISSOR=nacional`: emitir, consultar, baixar o
@@ -83,5 +85,5 @@ então o cadastro está ativo.
 
 ## 5. Fora do escopo
 
-Substituição de NFS-e, DANFSe gerado por nós, leiaute 1.02, tomador
+Substituição de NFS-e, DANFSe gerado por nós, tomador
 estrangeiro, gateway por aplicação.

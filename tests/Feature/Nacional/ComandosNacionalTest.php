@@ -59,7 +59,7 @@ class ComandosNacionalTest extends TestCase
         Http::fake();
 
         $this->artisan('nacional:testar', ['--so-validar' => true, '--perfil' => 'nutricao'])
-            ->expectsOutputToContain('A DPS passa no esquema 1.01.')
+            ->expectsOutputToContain('A DPS passa no esquema 1.02.')
             ->assertSuccessful();
 
         Http::assertNothingSent();
@@ -92,7 +92,10 @@ class ComandosNacionalTest extends TestCase
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'producao.test'));
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/nfse')
             && str_contains((string) SefinNacional::descompactar($r['dpsXmlGZipB64']), '<tpAmb>2</tpAmb>'));
-        $this->assertDatabaseHas('sequencias', ['nome' => 'dps:producao_restrita:00001', 'valor' => 1]);
+        // O número vem do relógio (ymdHis), não da tabela de sequências.
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/nfse')
+            && str_contains((string) SefinNacional::descompactar($r['dpsXmlGZipB64']), '<nDPS>'.now('America/Sao_Paulo')->format('ymd')));
+        $this->assertDatabaseCount('sequencias', 0);
         $this->assertDatabaseCount('notas', 0);
     }
 

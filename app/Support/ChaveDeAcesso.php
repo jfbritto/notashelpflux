@@ -11,11 +11,14 @@ namespace App\Support;
  * O "Número da NFS-e" que o DANFSe mostra (69, por exemplo) está nas
  * posições 24 a 36, com zeros à esquerda. Conferido em DANFSe reais de
  * dezembro de 2026. A inscrição aceita letras por causa do CNPJ
- * alfanumérico (IN RFB 2.229/2024).
+ * alfanumérico (IN RFB 2.229/2024), e o código das 10 últimas posições
+ * também: a primeira chave do leiaute 1.02, emitida na produção restrita em
+ * 09/12/2026, termina em "00001S8802". Com o padrão antigo, só de dígitos,
+ * ela não teria número.
  */
 final class ChaveDeAcesso
 {
-    private const NACIONAL = '/^\d{9}[0-9A-Z]{14}(\d{13})\d{14}$/';
+    private const NACIONAL = '/^\d{9}[0-9A-Z]{14}(\d{13})\d{4}[0-9A-Z]{10}$/';
 
     /** O número da nota sem os zeros, ou null se não for uma chave nacional. */
     public static function numero(?string $chave): ?string

@@ -48,11 +48,14 @@ return [
         // 49999 (a Notaas usa a 01608, o emissor web a 70000). O número sai
         // da tabela `sequencias` e nunca repete dentro da série (E0014).
         'serie' => env('NACIONAL_SERIE', '00001'),
-        // Endereços do leiaute 1.01, conferidos na página oficial em
-        // 09/12/2026. O 1.02 (NT 009) tem endereços próprios (/v2).
+        // Endereços do leiaute 1.02 (NT 009), conferidos na página oficial
+        // e no OpenAPI da v2 em 09/12/2026. Na produção o 1.02 fica em /v2 (o
+        // /SefinNacional é o 1.01, com fim por anunciar); a produção restrita
+        // tem um endereço só, que desde 07/12/2026 aceita só o 1.02. O
+        // DANFSe do ADN é comum às duas versões.
         'enderecos' => [
             'producao' => [
-                'sefin' => 'https://sefin.nfse.gov.br/SefinNacional',
+                'sefin' => 'https://sefin.nfse.gov.br/v2',
                 'adn' => 'https://adn.nfse.gov.br',
             ],
             'producao_restrita' => [
@@ -160,6 +163,11 @@ return [
                 'classificacao_tributaria' => '000001',
                 'indicador_operacao' => '100501',
             ],
+            // O cIndOp 100501 põe o IBS no endereço do tomador, e o Portal
+            // Nacional recusa a DPS sem ele inteiro (E0239, regra 282;
+            // produção restrita, 09/12/2026). EmitirNota completa pela
+            // Receita (EnderecoDoTomador). A Notaas não exige.
+            'exige_endereco_do_tomador' => true,
         ],
 
         /*
@@ -193,6 +201,11 @@ return [
                 'classificacao_tributaria' => '000001',
                 'indicador_operacao' => '100501',
             ],
+            // O cIndOp 100501 põe o IBS no endereço do tomador, e o Portal
+            // Nacional recusa a DPS sem ele inteiro (E0239, regra 282;
+            // produção restrita, 09/12/2026). EmitirNota completa pela
+            // Receita (EnderecoDoTomador). A Notaas não exige.
+            'exige_endereco_do_tomador' => true,
         ],
 
         /*

@@ -64,7 +64,7 @@ trait FalaComPortalNacionalDeTeste
     /** A NFS-e que a Sefin devolve, só com o que lemos dela. */
     protected function nfseDeTeste(string $chave = self::CHAVE_DE_TESTE, string $numero = '7'): string
     {
-        return '<?xml version="1.0" encoding="utf-8"?><NFSe xmlns="'.DpsNacional::NAMESPACE.'" versao="1.01">'
+        return '<?xml version="1.0" encoding="utf-8"?><NFSe xmlns="'.DpsNacional::NAMESPACE.'" versao="'.DpsNacional::VERSAO.'">'
             .'<infNFSe Id="NFS'.$chave.'"><xLocEmi>Santa Maria de Jetibá</xLocEmi><nNFSe>'.$numero.'</nNFSe>'
             .'<cStat>100</cStat></infNFSe></NFSe>';
     }
@@ -96,7 +96,7 @@ trait FalaComPortalNacionalDeTeste
         return "%PDF-1.4\n% DANFSe de teste\n";
     }
 
-    /** Valida contra o XSD oficial 1.01 e devolve os erros (vazio = válido). */
+    /** Valida contra o XSD oficial do leiaute e devolve os erros (vazio = válido). */
     protected function errosDoEsquema(string $xml, string $esquema): array
     {
         return EsquemaNacional::erros($xml, $esquema);

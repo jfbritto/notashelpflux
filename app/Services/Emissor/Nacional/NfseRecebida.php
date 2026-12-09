@@ -29,7 +29,8 @@ final class NfseRecebida
         $xpath->registerNamespace('n', DpsNacional::NAMESPACE);
 
         $id = (string) $xpath->evaluate('string(/n:NFSe/n:infNFSe/@Id)');
-        $chave = preg_match('/^NFS(\d{50})$/', $id, $partes) ? $partes[1] : null;
+        // Com letras desde o 1.02 (ChaveDeAcesso).
+        $chave = preg_match('/^NFS([0-9A-Z]{50})$/', $id, $partes) ? $partes[1] : null;
         $numero = ltrim((string) $xpath->evaluate('string(/n:NFSe/n:infNFSe/n:nNFSe)'), '0');
 
         return new self($xml, $chave, $numero !== '' ? $numero : ChaveDeAcesso::numero($chave));

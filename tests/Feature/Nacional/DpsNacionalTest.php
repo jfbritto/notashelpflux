@@ -6,6 +6,7 @@ use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\DpsNacional;
+use App\Services\Emissor\Nacional\EsquemaNacional;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
 use Carbon\CarbonImmutable;
 use DOMDocument;
@@ -16,7 +17,7 @@ use Tests\TestCase;
 
 /**
  * A DPS e o pedido de cancelamento do Portal Nacional, validados contra o
- * XSD oficial 1.01 antes de qualquer envio, e a assinatura conferida.
+ * XSD oficial (1.02) antes de qualquer envio, e a assinatura conferida.
  */
 class DpsNacionalTest extends TestCase
 {
@@ -43,7 +44,7 @@ class DpsNacionalTest extends TestCase
             'descricao' => 'Assinatura mensal & suporte <plano anual>',
         ]));
 
-        $this->assertSame([], $this->errosDoEsquema($xml, 'DPS_v1.01.xsd'));
+        $this->assertSame([], $this->errosDoEsquema($xml, EsquemaNacional::DPS));
     }
 
     /** Paciente PF sem endereço (a nº 26): a DPS sai sem `end`, como no portal. */
@@ -55,7 +56,7 @@ class DpsNacionalTest extends TestCase
             'tomador_bairro' => null, 'tomador_ibge' => null, 'tomador_email' => null,
         ]));
 
-        $this->assertSame([], $this->errosDoEsquema($xml, 'DPS_v1.01.xsd'));
+        $this->assertSame([], $this->errosDoEsquema($xml, EsquemaNacional::DPS));
         $this->assertSame('52998224725', $this->valor($xml, '//n:toma/n:CPF'));
         $this->assertSame(0, $this->contar($xml, '//n:toma/n:end'));
     }
@@ -64,7 +65,7 @@ class DpsNacionalTest extends TestCase
     {
         $xml = $this->dpsAssinada(Nota::factory()->create(['tomador_numero' => null, 'tomador_complemento' => 'Sala 2']));
 
-        $this->assertSame([], $this->errosDoEsquema($xml, 'DPS_v1.01.xsd'));
+        $this->assertSame([], $this->errosDoEsquema($xml, EsquemaNacional::DPS));
         $this->assertSame('S/N', $this->valor($xml, '//n:toma/n:end/n:nro'));
         $this->assertSame('Sala 2', $this->valor($xml, '//n:toma/n:end/n:xCpl'));
     }
@@ -87,6 +88,33 @@ class DpsNacionalTest extends TestCase
         $this->assertSame('200029', $this->valor($xml, '//n:IBSCBS//n:cClassTrib'));
         $this->assertSame('030101', $this->valor($xml, '//n:IBSCBS/n:cIndOp'));
         $this->assertSame('3205309', $this->valor($xml, '//n:serv/n:locPrest/n:cLocPrestacao'));
+    }
+
+    /**
+     * O que mudou do 1.01 para o 1.02 (NT 009): finalidade e destinatário
+     * no infDPS, o NBS antes da descrição e CST e classificação direto no
+     * `trib` do grupo IBS/CBS.
+     */
+    public function test_a_dps_segue_a_ordem_do_leiaute_1_02(): void
+    {
+        $xml = $this->dpsAssinada(Nota::factory()->create(['perfil' => 'nutricao']));
+
+        $this->assertSame('1.02', $this->valor($xml, '/n:DPS/@versao'));
+        $this->assertSame('0', $this->valor($xml, '/n:DPS/n:infDPS/n:finNFSe'));
+        $this->assertSame('0', $this->valor($xml, '/n:DPS/n:infDPS/n:indDest'));
+        $this->assertSame('cNBS', $this->valor($xml, 'local-name(//n:cServ/n:xDescServ/preceding-sibling::*[1])'));
+        $this->assertSame('200', $this->valor($xml, '//n:IBSCBS/n:valores/n:trib/n:CST'));
+        $this->assertSame('0', $this->valor($xml, '//n:IBSCBS/n:indFinal'));
+        $this->assertSame(0, $this->contar($xml, '//n:IBSCBS/n:finNFSe | //n:IBSCBS/n:indDest | //n:gIBSCBS'));
+    }
+
+    /** O 1.02 aceita o CNPJ alfanumérico do tomador. */
+    public function test_cnpj_alfanumerico_passa_no_esquema(): void
+    {
+        $xml = $this->dpsAssinada(Nota::factory()->create(['tomador_documento' => '12ABC34501DE35']));
+
+        $this->assertSame([], $this->errosDoEsquema($xml, EsquemaNacional::DPS));
+        $this->assertSame('12ABC34501DE35', $this->valor($xml, '//n:toma/n:CNPJ'));
     }
 
     /** A competência é um mês; a DPS leva o dia da emissão, ou o último dia de mês anterior. */
@@ -142,7 +170,7 @@ class DpsNacionalTest extends TestCase
             Certificado::doConfig(),
         );
 
-        $this->assertSame([], $this->errosDoEsquema($pedido, 'pedRegEvento_v1.01.xsd'));
+        $this->assertSame([], $this->errosDoEsquema($pedido, EsquemaNacional::PEDIDO_DE_EVENTO));
         $this->assertSame('PRE'.self::CHAVE_DE_TESTE.'101101', $this->valor($pedido, '//n:infPedReg/@Id'));
         $this->assertSame('9', $this->valor($pedido, '//n:e101101/n:cMotivo'));
     }

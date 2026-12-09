@@ -77,6 +77,49 @@ class NacionalEmissorTest extends TestCase
         $this->assertStringContainsString('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">', $nota->corpo_enviado);
     }
 
+    /** A chave do 1.02 tem letras no código (a primeira da produção restrita, 09/12/2026). */
+    public function test_a_chave_com_letras_do_1_02_fecha_a_nota(): void
+    {
+        $chave = '320455922580634320001210000000000001261200001S8802';
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao($chave, '1'), 201),
+            'GET '.self::ADN.'/danfse/'.$chave => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame($chave, $nota->id_no_emissor);
+        $this->assertSame('1', $nota->numero);
+    }
+
+    /**
+     * A nota de software que chega pela API só com cidade e UF sai com o
+     * endereço da Receita na DPS: sem ele o portal recusa (E0239).
+     */
+    public function test_a_nota_de_software_da_api_sai_com_o_endereco_da_receita(): void
+    {
+        $this->portal([
+            'GET brasilapi.com.br/api/cnpj/v1/11222333000181' => Http::response([
+                'razao_social' => 'CLIENTE VELUNORA LTDA', 'logradouro' => 'RUA DAS FLORES', 'numero' => '10',
+                'bairro' => 'PRAIA DO CANTO', 'municipio' => 'VITORIA', 'uf' => 'ES', 'cep' => '29055450',
+                'codigo_municipio_ibge' => '3205309',
+            ]),
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+            'GET '.self::ADN.'/danfse/*' => Http::response($this->pdfDeTeste()),
+        ]);
+
+        $nota = app(EmitirNota::class)->emitir(Arr::except(Nota::factory()->raw([
+            'origem' => 'hotelemdia', 'referencia_externa' => 'cobranca-1', 'perfil' => 'software',
+            'tomador_ibge' => null, 'tomador_bairro' => null, 'tomador_numero' => null,
+        ]), 'status'));
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame('nacional', $nota->emissor);
+        $this->assertSame('3205309', $nota->tomador_ibge);
+        $this->assertStringContainsString('<endNac><cMun>3205309</cMun><CEP>29055450</CEP></endNac><xLgr>RUA DAS FLORES</xLgr><nro>10</nro><xBairro>PRAIA DO CANTO</xBairro>', $nota->corpo_enviado);
+    }
+
     public function test_cada_dps_leva_o_proximo_numero_da_serie(): void
     {
         $this->portal([

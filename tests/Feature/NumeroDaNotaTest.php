@@ -34,6 +34,12 @@ class NumeroDaNotaTest extends TestCase
         $this->assertSame('69', ChaveDeAcesso::numero('3204559'.'2'.'2'.'12ABC34501DE35'.'0000000000069'.'2612'.'123456789'.'0'));
     }
 
+    /** A primeira chave do 1.02 (produção restrita, 09/12/2026): o código tem letras. */
+    public function test_a_chave_do_leiaute_1_02_tem_letras_no_codigo(): void
+    {
+        $this->assertSame('1', ChaveDeAcesso::numero('320455922580634320001210000000000001261200001S8802'));
+    }
+
     public function test_o_que_nao_e_chave_nacional_nao_tem_numero(): void
     {
         $this->assertNull(ChaveDeAcesso::numero(null));
