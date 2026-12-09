@@ -13,9 +13,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // A senha do certificado A1 vai como foi digitada: espaço nas pontas
+        // faz parte dela, e aparado o .pfx não abriria.
+        $middleware->trimStrings(except: ['senha_do_certificado']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // A senha do certificado A1 nunca volta para a sessão com o resto do
+        // formulário depois de um erro de validação.
+        $exceptions->dontFlash(['senha_do_certificado']);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

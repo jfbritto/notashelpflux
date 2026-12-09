@@ -31,7 +31,7 @@ class CertificadoTest extends TestCase
             Certificado::doPfx($pfx, 'senha-errada-123');
             $this->fail('Abriu com a senha errada.');
         } catch (CertificadoIndisponivel $e) {
-            $this->assertStringContainsString('senha errada', $e->getMessage());
+            $this->assertStringContainsString('a senha não confere', $e->getMessage());
             $this->assertStringNotContainsString('senha-errada-123', $e->getMessage());
         }
     }

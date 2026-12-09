@@ -69,7 +69,11 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   php artisan nacional:testar                 # emite e cancela na produção restrita
   ```
 
-  O admin vê na lista um aviso 30 dias antes de o certificado vencer.
+  O certificado se troca pela **aba Certificado** (admin): o .pfx e a senha
+  são conferidos (CNPJ, validade, formato antigo convertido, conexão com a
+  Sefin) antes de entrar e ficam cifrados no banco. A partir de 30 dias do
+  vencimento o admin vê uma faixa em todas as telas e recebe e-mail
+  (`nacional:avisar-certificado`, às 8h; depende do `MAIL_*`).
 - **IBS/CBS** nos três perfis (`valores.ibscbs`), cada um com os valores de
   uma NFS-e real do Emissor Nacional para o mesmo serviço. A nutrição tem
   tupla própria (alíquota reduzida, IBS incidindo em Santa Maria de Jetibá).

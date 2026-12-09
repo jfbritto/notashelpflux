@@ -32,3 +32,10 @@ Schedule::command('queue:work --stop-when-empty --max-time=50')
     // Trava de 5 min, não as 24 h padrão: se um processo morrer no meio, a
     // fila volta a andar em minutos, e não no dia seguinte.
     ->withoutOverlapping(5);
+
+// O certificado A1 vale um ano e vence sem barulho: o e-mail aos admins sai
+// nos dias de AvisarCertificadoCommand. Às 8h de Brasília, fora da janela das
+// atualizações do servidor e das tarefas da madrugada (02:10 às 05:00).
+Schedule::command('nacional:avisar-certificado')
+    ->dailyAt('08:00')
+    ->timezone('America/Sao_Paulo');

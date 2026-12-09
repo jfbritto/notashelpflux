@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use App\Services\Emissor\Emissor;
 use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\NacionalEmissor;
 use App\Services\Emissor\NotaasEmissor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -34,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // O que só o admin faz, como a troca do certificado A1.
+        Gate::define('admin', fn (User $usuario) => $usuario->ehAdmin());
+
         // Limite da API dos SaaS, por APLICAÇÃO e não por IP: os SaaS rodam
         // na mesma VPS e sairiam pelo mesmo endereço. 120 por minuto folga
         // para a cobrança mensal de um SaaS sair num lote só, e ainda segura

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CertificadoController;
 use App\Http\Controllers\ConsultaController;
 use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
@@ -51,6 +52,15 @@ Route::middleware('auth')->group(function () {
     // de consulta a serviço de terceiro em nome do nosso IP.
     Route::get('/consultas/cep/{cep}', [ConsultaController::class, 'cep'])->name('consultas.cep');
     Route::get('/consultas/cnpj/{cnpj}', [ConsultaController::class, 'cnpj'])->name('consultas.cnpj');
+
+    // O certificado A1 do Portal Nacional: só o admin, e com a senha do
+    // login confirmada (password.confirm, vale 3 h), porque é a chave que
+    // assina as notas e a conexão com a Sefin.
+    Route::middleware(['can:admin', 'password.confirm'])->group(function () {
+        Route::get('/certificado', [CertificadoController::class, 'index'])->name('certificado.index');
+        Route::post('/certificado', [CertificadoController::class, 'store'])->name('certificado.store');
+        Route::post('/certificado/conferir', [CertificadoController::class, 'conferir'])->name('certificado.conferir');
+    });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

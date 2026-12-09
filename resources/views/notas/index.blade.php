@@ -58,13 +58,6 @@
             @error('motivo')
                 <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $message }}</p>
             @enderror
-            {{-- Só para o admin, com o Portal Nacional em uso: o A1 vale um ano
-                 e vence sem barulho (NotaController::avisoDoCertificado). --}}
-            @if($avisoDoCertificado)
-                <p class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-aviso-do-certificado>
-                    {{ $avisoDoCertificado }}
-                </p>
-            @endif
 
             {{-- Filtros de leitura: separar por situação, por tipo de serviço
                  e, para o admin, por onde a nota nasceu. Selects enviam
