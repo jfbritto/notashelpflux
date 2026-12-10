@@ -1,6 +1,8 @@
 # Multiempresa: o emissor para outras empresas
 
-> 10/12/2026. Desenho, nada implementado. Complementa a
+> 10/12/2026. Desenho, nada do multiempresa implementado. Revisto no mesmo
+> dia, depois da reserva do E0657 (PR #33): seções 2, 3.6, 5, 6 e 7.
+> Complementa a
 > [spec principal](2026-08-11-notas-helpflux-design.md) e a do
 > [Portal Nacional](2026-12-09-emissao-direta-portal-nacional.md): o que elas
 > dizem sobre a nota, os gateways e a API continua valendo para cada empresa.
@@ -39,10 +41,13 @@ API, entre outros), e os `perfis` em 8 arquivos de `app/` e na view do
 painel. Todos
 passam a ler da empresa da nota ou do usuário.
 
-O que já funciona por nota e não muda: o gateway gravado (`notas.emissor`), o
-`FecharNota` e seus destinos, a idempotência do reenvio, os documentos em
-`storage/app/private/nfse/{id}` servidos por link assinado e o DANFSe gerado
-do XML (os dados do emitente saem do próprio XML).
+O que já funciona por nota e não muda: o gateway e o leiaute gravados
+(`notas.emissor` e `notas.leiaute`), o `FecharNota` e seus destinos, a
+idempotência do reenvio, os documentos em `storage/app/private/nfse/{id}`
+servidos por link assinado e o DANFSe gerado do XML (os dados do emitente
+saem do próprio XML). O "Emitir de novo" (`EmitirDeNovo`) copia os dados do
+pedido da nota recusada; no multiempresa, a lista do que ele copia ganha o
+`empresa_id`.
 
 ## 3. Decisões
 
@@ -80,15 +85,27 @@ do XML (os dados do emitente saem do próprio XML).
    com ISS não retido, E0625). MEI e os regimes normais mudam campos e
    regras, e cada um precisa de nota real antes de entrar.
 6. **Retenção do ISS pela parametrização do município.** O `tpRetISSQN`
-   hoje é fixo em "não retido", e isso já não vale nem para a HelpFlux (seção
-   5, fase 0). Cada município cadastra no sistema nacional quem deve reter
-   (`GET /parametrizacao/{município}/{competência}/retencoes`, com
-   serviços, tipos de retenção e exceções por tipo de tomador). No
-   multiempresa isso vira regra geral: antes de montar a DPS, ler a
-   parametrização do município de incidência (com cache por competência) e
-   decidir a retenção por ela e pelo tomador. Como essa decisão tem efeito
-   fiscal e no valor que o prestador recebe, o comportamento é confirmado
-   com o contador antes de ir para o código.
+   hoje é fixo em "não retido". Cada município cadastra no sistema nacional
+   quem deve reter (`GET /parametrizacao/{município}/{competência}/retencoes`,
+   com serviços, tipos de retenção e exceções por tipo de tomador), e no
+   leiaute 1.02 a Sefin recusa a DPS que discorda dela (E0657); o 1.01
+   aceitava, e o Emissor Web só mostrava um alerta. O 1.02 não tem campo
+   para justificar a discordância. O caso da
+   HelpFlux (fase 0) mostrou que a parametrização pode discordar da leitura
+   do contador, e aí só a prefeitura resolve, corrigindo a regra ou
+   cadastrando exceção. A reserva no 1.01 (10/12/2026) é remédio temporário (o
+   1.01 vai sair, sem data anunciada) e não entra como solução para cliente.
+   No multiempresa:
+   - no cadastro da empresa, ler a parametrização de retenção do município
+     e mostrar ao cliente, para o contador dele confirmar antes da primeira
+     nota;
+   - antes de montar a DPS, decidir a retenção pela parametrização do
+     município de incidência (com cache por competência) e pelo tomador;
+   - quando o contador do cliente discordar da parametrização, a empresa só
+     emite para esses tomadores depois que a prefeitura corrigir.
+
+   Como a retenção tem efeito fiscal e no valor que o prestador recebe, o
+   comportamento é confirmado com o contador antes de ir para o código.
 7. **Papéis.** Dentro da empresa, os dois de hoje: master (tudo da empresa,
    inclusive certificado e usuários) e emissor (só as notas que emitiu). Acima
    delas, o papel da plataforma, da equipe da HelpFlux: cadastra empresas e
@@ -141,12 +158,19 @@ A migração não pode mudar nenhuma nota da HelpFlux.
 
 ## 5. Fases
 
-0. **Retenção do ISS (já necessária para a HelpFlux).** Em 10/12/2026 a
-   Sefin recusou uma nota do TreinaEdu para uma empresa (E0657). A
-   parametrização de Santa Maria de Jetibá, vigente desde 01/08/2026, exige
-   retenção pelo tomador nos 333 serviços do município quando o tomador tem
-   CNPJ, inclusive com prestador do Simples. Depende da resposta do contador
-   (decisão 6) e não espera o multiempresa.
+0. **Retenção do ISS da HelpFlux.** Em 10/12/2026 a Sefin recusou uma nota
+   do TreinaEdu para uma empresa (E0657). A parametrização de Santa Maria de
+   Jetibá, vigente desde 01/08/2026, exige retenção pelo tomador ou pelo
+   intermediário nos 333 serviços do município quando o tomador tem CNPJ,
+   inclusive com prestador do Simples, e não tem exceção cadastrada. O
+   contador orientou "não retido". Feito no mesmo dia:
+   - **Reserva no 1.01 (PR #33):** a nota recusada com E0657 no 1.02 vai de
+     novo no 1.01, com outra DPS. A nota da SAID-CARE, emitida de novo pelo
+     botão novo, saiu como NFS-e nº 79, e o TreinaEdu recebeu o retorno.
+   - **"Emitir de novo"** para a nota de SaaS recusada.
+
+   Falta a prefeitura corrigir a regra ou cadastrar exceção, pedido que vai
+   pelo contador. Até lá, as notas da HelpFlux para CNPJ dependem do 1.01.
 1. **A empresa como entidade.** Tabela `empresas`, `empresa_id` nas tabelas,
    escopos e a migração da seção 4. Nada muda na tela; a suíte e o teste de
    regressão provam.
@@ -173,6 +197,11 @@ A migração não pode mudar nenhuma nota da HelpFlux.
   mudar o resultado de uma nota que antes passava. Resposta: ler a
   parametrização antes de emitir (decisão 6) e tratar município novo como
   etapa de homologação no cadastro.
+- **O fim do 1.01.** Quando a Sefin desligar o leiaute 1.01, a reserva do
+  E0657 para de funcionar, e as notas da HelpFlux para CNPJ voltam a ser
+  recusadas se a prefeitura ainda não tiver corrigido a regra. Resposta:
+  cobrar a prefeitura (fase 0) e conferir a lista de "Não emitidas" depois
+  de cada lote.
 - **Certificados de terceiros guardados aqui.** Resposta: decisão 8, e
   nunca em log, no git ou no chat, como já é a regra.
 - **Dados pessoais dos clientes dos clientes.** O sistema passa a tratar
@@ -184,8 +213,9 @@ A migração não pode mudar nenhuma nota da HelpFlux.
 
 ## 7. Em aberto
 
-1. **Retenção do ISS:** o que o contador diz sobre a regra de Santa Maria de
-   Jetibá (fase 0). Bloqueia as notas da HelpFlux para empresas pelo portal.
+1. **Retenção do ISS:** a resposta da prefeitura de Santa Maria de Jetibá
+   ao pedido do contador (fase 0). Não bloqueia as notas da HelpFlux
+   enquanto o 1.01 aceitar.
 2. **Para quem vender primeiro:** que tipo de prestador. Isso define o
    catálogo de perfis e o piloto.
 3. **A plataforma vê as notas do cliente?** (decisão 7).
