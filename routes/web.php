@@ -5,6 +5,7 @@ use App\Http\Controllers\ConsultaController;
 use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
 use App\Http\Controllers\NotaController;
+use App\Http\Controllers\PainelController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -12,9 +13,10 @@ use Illuminate\Support\Facades\Route;
 
 // A plataforma tem um trabalho só: emitir nota. Não há página de apresentação
 // nem painel; quem entra vai direto para onde trabalha.
-Route::get('/', fn () => redirect()->route(auth()->check() ? 'notas.index' : 'login'));
+Route::get('/', fn () => redirect()->route(auth()->check() ? 'painel' : 'login'));
 
-Route::get('/dashboard', fn () => redirect()->route('notas.index'))
+// O destino do login (Breeze manda para 'dashboard'): o painel.
+Route::get('/dashboard', fn () => redirect()->route('painel'))
     ->middleware(['auth'])
     ->name('dashboard');
 
@@ -43,6 +45,7 @@ Route::get('/documentos/{nota}/{tipo}', DocumentoController::class)
     ->name('notas.documento');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/painel', PainelController::class)->name('painel');
     Route::get('/notas', [NotaController::class, 'index'])->name('notas.index');
     Route::get('/notas/nova', [NotaController::class, 'create'])->name('notas.create');
     Route::post('/notas', [NotaController::class, 'store'])->name('notas.store');

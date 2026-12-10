@@ -8,5 +8,5 @@ export async function entrarComo(page: Page, usuario: { email: string; senha: st
   await page.locator('#email').fill(usuario.email);
   await page.locator('#password').fill(usuario.senha);
   await page.getByRole('button', { name: /entrar|log in/i }).click();
-  await expect(page).toHaveURL(/dashboard|notas/);
+  await expect(page).toHaveURL(/painel|notas/);
 }
