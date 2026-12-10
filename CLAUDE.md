@@ -147,6 +147,16 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   caminho o id vai só com os 42 números, sem o "DPS" (E2400); a DPS que não
   gerou nota dá 404 com E2404. Os testes simulavam a Sefin e não pegaram:
   achado na primeira nota real, em 10/12/2026.
+- A DPS sai sempre com `tpRetISSQN` 1 (não retido), e para tomador com CNPJ
+  isso dá E0657. A parametrização de Santa Maria de Jetibá, vigente desde
+  01/08/2026, pede retenção (pelo tomador ou pelo intermediário, tipos 2 e
+  3) nos 333 serviços do município, sem poupar prestador ME/EPP nem tomador
+  de outro município; só não vale para CPF. Ela se lê com o certificado em
+  `GET https://adn.nfse.gov.br/parametrizacao/3204559/{aaaa-mm-dd}/retencoes`.
+  As notas para CNPJ no 1.01 (as da Notaas até 09/12/2026) passaram sem
+  retenção; a primeira no 1.02, do TreinaEdu em 10/12/2026, foi recusada. O
+  que fazer depende do contador
+  ([multiempresa, fase 0](docs/superpowers/specs/2026-12-10-multiempresa.md)).
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
   pedido sem resposta que não virou evento não chegou: a reconciliação
   libera o botão Cancelar de novo.
