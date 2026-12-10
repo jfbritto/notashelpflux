@@ -193,7 +193,7 @@ class EnvioSemRespostaTest extends TestCase
         try {
             $this->artisan('notas:reconciliar')->assertSuccessful();
 
-            $this->actingAs(User::factory()->create())
+            $this->actingAs(User::factory()->create(['papel' => 'admin']))
                 ->post(route('notas.verificar', $nota))
                 ->assertSessionHas('erro', fn ($m) => str_contains($m, 'em andamento'));
         } finally {
@@ -225,7 +225,7 @@ class EnvioSemRespostaTest extends TestCase
     {
         EmissorFalso::ficarSemResposta();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.store'), [
                 'perfil' => 'nutricao',
                 'tomador_tipo' => 'pf',
@@ -316,7 +316,7 @@ class EnvioSemRespostaTest extends TestCase
     {
         $nota = $this->semResposta();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'recebeu a nota'));
 
@@ -329,7 +329,7 @@ class EnvioSemRespostaTest extends TestCase
         $this->semResposta();
         $this->semResposta(now()->subHours(25)->toDateTimeString());
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertSee('tenta de novo sozinha')
             ->assertSee('Confira no painel da Notaas antes de emitir de novo');

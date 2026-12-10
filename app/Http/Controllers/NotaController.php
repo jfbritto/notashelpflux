@@ -11,6 +11,7 @@ use App\Services\VerificarNota;
 use App\Support\Documento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class NotaController extends Controller
@@ -38,7 +39,7 @@ class NotaController extends Controller
 
         $notas = Nota::query()
             ->with('autora')
-            ->when(! $request->user()->ehAdmin(), fn ($q) => $q->where('origem', 'manual'))
+            ->visivelPara($request->user())
             // Filtros de valor fechado: chave de perfil que não existe no
             // config e origem fora da lista são simplesmente ignoradas.
             ->when(
@@ -96,8 +97,8 @@ class NotaController extends Controller
      */
     public function cancelar(Request $request, Nota $nota, CancelarNota $cancelarNota)
     {
-        // O mesmo recorte da lista: quem não é admin só alcança nota manual.
-        abort_unless($request->user()->ehAdmin() || $nota->origem === 'manual', 403);
+        // O mesmo recorte da lista: o emissor só alcança as notas dele.
+        Gate::authorize('gerir-nota', $nota);
 
         $dados = $request->validate(
             // max:255 é o teto do emissor (campo `motivo` do POST /cancelar);
@@ -118,7 +119,7 @@ class NotaController extends Controller
      */
     public function verificar(Request $request, Nota $nota, VerificarNota $verificarNota)
     {
-        abort_unless($request->user()->ehAdmin() || $nota->origem === 'manual', 403);
+        Gate::authorize('gerir-nota', $nota);
 
         $resultado = $verificarNota->verificar($nota);
 
@@ -136,7 +137,7 @@ class NotaController extends Controller
         $modelo = null;
 
         if ($id = $request->query('repetir')) {
-            $modelo = Nota::where('origem', 'manual')->find($id);
+            $modelo = Nota::visivelPara($request->user())->where('origem', 'manual')->find($id);
         }
 
         // Só os perfis que se emitem à mão. O licenciamento de SaaS sai

@@ -24,6 +24,9 @@
                                 <span class="ml-1.5 h-2 w-2 rounded-full bg-amber-400" aria-label="pede atenção"></span>
                             @endif
                         </x-nav-link>
+                        <x-nav-link :href="route('usuarios.index')" :active="request()->routeIs('usuarios.*')">
+                            Usuários
+                        </x-nav-link>
                     @endcan
                 </div>
             </div>
@@ -84,6 +87,9 @@
             @can('admin')
                 <x-responsive-nav-link :href="route('certificado.index')" :active="request()->routeIs('certificado.*')">
                     Certificado
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('usuarios.index')" :active="request()->routeIs('usuarios.*')">
+                    Usuários
                 </x-responsive-nav-link>
             @endcan
         </div>

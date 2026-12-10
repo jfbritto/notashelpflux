@@ -31,6 +31,11 @@ padrão). A lista mostra o emissor de cada nota ao admin.
 Uma nota nunca troca de caminho depois de criada: a que nasceu na Notaas é
 consultada e cancelada pela Notaas, mesmo com o padrão já no nacional.
 
+Dois papéis (aba **Usuários**, do master, desde 10/12/2026): o **master** vê
+todas as notas, o certificado e os usuários; o **emissor** emite e vê só as
+notas que ele mesmo emitiu. Usuário não se apaga, se desativa, e o
+desativado sai na hora.
+
 ## Estado
 
 No ar em notas.helpflux.com.br desde agosto/2026.

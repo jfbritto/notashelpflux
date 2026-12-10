@@ -27,7 +27,7 @@ class E2ESeeder extends Seeder
             throw new \RuntimeException('E2ESeeder não roda fora de ambiente de teste.');
         }
 
-        User::updateOrCreate(
+        $emissora = User::updateOrCreate(
             ['email' => self::EMAIL],
             [
                 'name' => 'Emissora E2E',
@@ -48,13 +48,15 @@ class E2ESeeder extends Seeder
         );
 
         // Uma nota já autorizada, para o E2E exercitar o cancelamento sem
-        // depender de emitir e fechar dentro do teste.
+        // depender de emitir e fechar dentro do teste. É da emissora: desde
+        // 10/12/2026 o emissor só vê as notas que ele mesmo emitiu.
         Nota::updateOrCreate(
             ['id_no_emissor' => 'fake-semente-emitida'],
             array_merge(Nota::factory()->emitida()->raw(), [
                 'origem' => 'manual',
                 'referencia_externa' => null,
                 'tomador_nome' => 'Cliente Semente Ltda',
+                'criada_por' => $emissora->id,
                 'motivo_cancelamento' => null,
                 'status' => 'emitida',
             ]),

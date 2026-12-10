@@ -92,7 +92,7 @@ class NumeroDaNotaTest extends TestCase
         // Nota antiga que a migração não alcançou: o número comprido fica fora.
         Nota::factory()->emitida()->create(['numero' => self::ID_DA_DPS, 'chave_acesso' => self::ID_DA_DPS]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertOk()
             ->assertSee('nº 69')

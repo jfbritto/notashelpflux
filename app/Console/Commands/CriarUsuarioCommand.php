@@ -29,7 +29,7 @@ class CriarUsuarioCommand extends Command
     {
         $papel = $this->option('papel');
 
-        if (! in_array($papel, ['admin', 'emissor'], true)) {
+        if (! array_key_exists($papel, User::PAPEIS)) {
             $this->error("Papel inválido: {$papel}. Use admin ou emissor.");
 
             return self::FAILURE;

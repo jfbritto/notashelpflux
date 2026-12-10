@@ -6,6 +6,7 @@ use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UsuarioController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +61,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/certificado', [CertificadoController::class, 'index'])->name('certificado.index');
         Route::post('/certificado', [CertificadoController::class, 'store'])->name('certificado.store');
         Route::post('/certificado/conferir', [CertificadoController::class, 'conferir'])->name('certificado.conferir');
+
+        Route::get('/usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::get('/usuarios/novo', [UsuarioController::class, 'create'])->name('usuarios.create');
+        Route::post('/usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
+        Route::get('/usuarios/{usuario}/editar', [UsuarioController::class, 'edit'])->name('usuarios.edit');
+        Route::put('/usuarios/{usuario}', [UsuarioController::class, 'update'])->name('usuarios.update');
+        Route::post('/usuarios/{usuario}/desativar', [UsuarioController::class, 'desativar'])->name('usuarios.desativar');
+        Route::post('/usuarios/{usuario}/reativar', [UsuarioController::class, 'reativar'])->name('usuarios.reativar');
     });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

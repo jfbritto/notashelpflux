@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Middleware\BarraUsuarioDesativado;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -48,6 +49,13 @@ class LoginRequest extends FormRequest
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
             ]);
+        }
+
+        // O desativado acerta a senha e mesmo assim fica de fora (10/12/2026).
+        if (! Auth::user()->estaAtivo()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages(['email' => BarraUsuarioDesativado::MENSAGEM]);
         }
 
         RateLimiter::clear($this->throttleKey());

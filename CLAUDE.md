@@ -56,6 +56,12 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   autoassinado na hora (`Tests\Concerns\FalaComPortalNacionalDeTeste`), com
   `Http::preventStrayRequests`; o `nacional:testar` só alcança a produção
   restrita.
+- **O que cada usuário alcança sai de `Nota::visivelPara`** (escopo da
+  consulta) e do Gate `gerir-nota`, que usa a mesma regra: o master
+  (`papel = admin`, "Master" na tela) vê tudo; o emissor só as notas manuais
+  com `criada_por` dele. Tela nova que lista ou mexe em nota passa por eles.
+  Usuário não se apaga (as notas guardam a autora): se desativa
+  (`desativado_em`), e o `BarraUsuarioDesativado` o tira da sessão.
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
@@ -153,7 +159,7 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 | `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando) |
 | `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |
 | `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
-| `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada) |
+| `app/Http/Controllers/` | `NotaController` (tela), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem) |
 | `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
 | `routes/console.php` | reconciliação a cada 5 min, `queue:work` a cada minuto (a VPS não tem supervisor) e o aviso do certificado às 8h |
 | `resources/views/notas/` | formulário (Alpine: máscaras, busca de CNPJ e CEP) e lista |

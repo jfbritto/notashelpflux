@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Nota;
 use App\Models\User;
 use App\Services\Emissor\Emissor;
 use App\Services\Emissor\EmissorFalso;
@@ -38,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // O que só o admin faz, como a troca do certificado A1.
         Gate::define('admin', fn (User $usuario) => $usuario->ehAdmin());
+        // Cancelar, verificar e repetir: o mesmo recorte da lista.
+        Gate::define('gerir-nota', fn (User $usuario, Nota $nota) => $nota->estaVisivelPara($usuario));
 
         // Limite da API dos SaaS, por APLICAÇÃO e não por IP: os SaaS rodam
         // na mesma VPS e sairiam pelo mesmo endereço. 120 por minuto folga

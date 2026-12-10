@@ -39,7 +39,7 @@ class CancelamentoTest extends TestCase
     {
         $nota = $this->emitida();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Valor lançado errado na emissão'])
             ->assertRedirect(route('notas.index'))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Cancelamento solicitado'));
@@ -56,7 +56,7 @@ class CancelamentoTest extends TestCase
     {
         $nota = $this->emitida(['cancelamento_solicitado_em' => now()]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Motivo comprido o bastante aqui'])
             ->assertSessionHas('erro', fn ($m) => str_contains($m, 'já foi solicitado'));
     }
@@ -66,7 +66,7 @@ class CancelamentoTest extends TestCase
     {
         $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Motivo comprido o bastante aqui'])
             ->assertSessionHas('erro');
 
@@ -78,7 +78,7 @@ class CancelamentoTest extends TestCase
     {
         $nota = $this->emitida();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'teste'])
             ->assertSessionHasErrors('motivo');
 
@@ -90,7 +90,7 @@ class CancelamentoTest extends TestCase
     {
         $nota = $this->emitida();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => str_repeat('a', 256)])
             ->assertSessionHasErrors('motivo');
     }
@@ -115,7 +115,7 @@ class CancelamentoTest extends TestCase
         EmissorFalso::responderCancelamentoCom(['status' => 'cancelada']);
         $nota = $this->emitida();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Motivo comprido o bastante aqui'])
             ->assertSessionHas('sucesso', 'Nota cancelada no emissor.');
 
@@ -127,7 +127,7 @@ class CancelamentoTest extends TestCase
         EmissorFalso::responderCancelamentoCom(['status' => 'erro', 'erro' => 'prazo de cancelamento vencido']);
         $nota = $this->emitida();
 
-        $resposta = $this->actingAs(User::factory()->create())
+        $resposta = $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Motivo comprido o bastante aqui']);
 
         $resposta->assertSessionHas('erro', fn ($m) => str_contains($m, 'prazo de cancelamento vencido')
@@ -150,7 +150,7 @@ class CancelamentoTest extends TestCase
         EmissorFalso::responderConsultaCom(['status' => 'cancelada']);
         $nota = $this->emitida();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Cancelada pelo painel do emissor'])
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'já constava cancelada'));
 
