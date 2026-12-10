@@ -65,6 +65,7 @@ class Empresa extends Model
 
         return (new static)->forceFill([
             'id' => self::PRINCIPAL,
+            'nome' => 'HelpFlux',
             'cnpj' => (string) $prestador['cnpj'],
             'razao_social' => (string) $prestador['razao_social'],
             'codigo_municipio' => (string) $prestador['codigo_municipio'],
@@ -72,6 +73,7 @@ class Empresa extends Model
             'op_simp_nac' => (int) $prestador['simples_nacional']['op_simp_nac'],
             'reg_ap_trib_sn' => (int) $prestador['simples_nacional']['reg_ap_trib_sn'],
             'reg_esp_trib' => (int) $prestador['simples_nacional']['reg_esp_trib'],
+            'serie_dps' => str_pad((string) config('fiscal.nacional.serie'), 5, '0', STR_PAD_LEFT),
         ]);
     }
 
