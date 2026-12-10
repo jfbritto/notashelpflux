@@ -97,7 +97,7 @@ class AbaDoCertificadoTest extends TestCase
         $this->assertArrayNotHasKey('senha', CertificadoA1::first()->toArray());
 
         // Conferido com a Sefin antes de entrar.
-        Http::assertSent(fn (Request $r) => $r->method() === 'GET' && str_contains($r->url(), '/dps/DPS'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'GET' && preg_match('#/dps/\d{42}$#', $r->url()) === 1);
 
         $this->comoAdmin()->get(route('certificado.index'))
             ->assertSee('Enviado nesta aba')

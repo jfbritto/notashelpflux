@@ -236,8 +236,12 @@ class NacionalEmissorTest extends TestCase
         $nota = $this->emitir();
         $corpo = $nota->corpo_enviado;
 
+        // Só os 42 números, como a Sefin exige (E2400 com o "DPS" na frente).
+        $numeros = substr((string) $nota->chave_idempotencia, 3);
+        $this->assertMatchesRegularExpression('/^\d{42}$/', $numeros);
+
         $this->portal([
-            'GET '.self::SEFIN.'/dps/'.$nota->chave_idempotencia => Http::response(['erro' => ['codigo' => 'E404']], 404),
+            'GET '.self::SEFIN.'/dps/'.$numeros => Http::response(['erro' => ['codigo' => 'E2404']], 404),
             'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
         ]);
 
@@ -247,7 +251,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame('emitida', $nota->status);
         $this->assertSame($corpo, $nota->corpo_enviado);
         $enviados = Http::recorded()->map(fn ($par) => $par[0]->method().' '.parse_url($par[0]->url(), PHP_URL_PATH))->all();
-        $this->assertSame('GET /SefinNacional/dps/'.$nota->chave_idempotencia, $enviados[0]);
+        $this->assertSame('GET /SefinNacional/dps/'.$numeros, $enviados[0]);
         $this->assertSame('POST /SefinNacional/nfse', $enviados[1]);
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $corpo);
     }

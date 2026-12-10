@@ -136,7 +136,10 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   00001 a 49999 é de aplicativo próprio (a Notaas usa 01608, o emissor web
   70000). O número sai de `Sequencia`, um por ambiente.
 - A mesma DPS duas vezes dá E0014: a nota já existe, e `GET /dps/{id}` traz a
-  chave. O reenvio pergunta antes de mandar o mesmo XML de novo.
+  chave. O reenvio pergunta antes de mandar o mesmo XML de novo. Nesse
+  caminho o id vai só com os 42 números, sem o "DPS" (E2400); a DPS que não
+  gerou nota dá 404 com E2404. Os testes simulavam a Sefin e não pegaram:
+  achado na primeira nota real, em 10/12/2026.
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
   pedido sem resposta que não virou evento não chegou: a reconciliação
   libera o botão Cancelar de novo.
