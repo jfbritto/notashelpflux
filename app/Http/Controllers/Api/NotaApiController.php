@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\EmitirNotaPelaApiRequest;
 use App\Http\Resources\NotaResource;
 use App\Models\Aplicacao;
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\EmitirNota;
 use App\Support\Documento;
@@ -55,7 +56,7 @@ class NotaApiController extends Controller
             'tomador_cidade' => $endereco['cidade'],
             'tomador_uf' => strtoupper($endereco['uf']),
 
-            ...$this->localDaPrestacao($perfil),
+            ...$this->localDaPrestacao($perfil, $aplicacao->empresa),
 
             'descricao' => $dados['descricao'] ?? $perfil['descricao_padrao'],
             'valor' => $dados['valor'],
@@ -109,15 +110,15 @@ class NotaApiController extends Controller
      * @param  array<string, mixed>  $perfil
      * @return array{local_prestacao_ibge: string, local_prestacao_nome: string}
      */
-    private function localDaPrestacao(array $perfil): array
+    private function localDaPrestacao(array $perfil, Empresa $empresa): array
     {
         if (($perfil['local_prestacao_padrao'] ?? null) !== 'prestador') {
             throw new \LogicException('Perfil de aplicação com local da prestação do tomador: a API não sabe emiti-lo.');
         }
 
         return [
-            'local_prestacao_ibge' => config('fiscal.prestador.codigo_municipio'),
-            'local_prestacao_nome' => config('fiscal.prestador.nome_municipio'),
+            'local_prestacao_ibge' => $empresa->codigo_municipio,
+            'local_prestacao_nome' => $empresa->nome_municipio,
         ];
     }
 }

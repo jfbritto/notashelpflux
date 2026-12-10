@@ -2,6 +2,7 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Support\EmpresaAtual;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
 
@@ -29,7 +30,7 @@ final class ConferenciaNaSefin
         $sefin = new SefinNacional($certificado, (string) config('fiscal.nacional.ambiente'));
 
         try {
-            $resposta = $sefin->consultarDps(DpsNacional::id((string) config('fiscal.nacional.serie'), self::NUMERO));
+            $resposta = $sefin->consultarDps(DpsNacional::id(EmpresaAtual::ouPrincipal(), (string) config('fiscal.nacional.serie'), self::NUMERO));
         } catch (ConnectionException $e) {
             return 'Sem resposta da Sefin, ou conexão recusada: '.Str::limit($e->getMessage(), 200);
         }

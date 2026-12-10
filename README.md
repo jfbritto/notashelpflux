@@ -48,6 +48,12 @@ desativado sai na hora.
 
 No ar em notas.helpflux.com.br desde agosto/2026.
 
+- **Multiempresa, fase 1** (10/12/2026): o emitente é a empresa da nota
+  (tabela `empresas`; a HelpFlux é a nº 1), e cada empresa só alcança as
+  próprias notas, usuários, aplicações e certificados. Na tela nada mudou;
+  ainda não há cadastro de outra empresa
+  ([desenho](docs/superpowers/specs/2026-12-10-multiempresa.md)).
+
 - **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
   (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
   preenche o cliente pela Receita (BrasilAPI, com o minhareceita.org de

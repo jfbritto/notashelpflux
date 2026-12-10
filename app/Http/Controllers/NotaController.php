@@ -172,7 +172,8 @@ class NotaController extends Controller
         return view('notas.create', [
             'modelo' => $modelo,
             'perfis' => $perfis,
-            'prestador' => config('fiscal.prestador'),
+            // O município do emitente, para o local da prestação da nutrição.
+            'prestador' => $request->user()->empresa->only(['codigo_municipio', 'nome_municipio']),
             'emissores' => count($emissores) > 1 ? $emissores : [],
             'emissorPadrao' => $emissorPadrao,
             'notasDoMes' => count($emissores) > 1 ? $this->notasDoMes() : null,

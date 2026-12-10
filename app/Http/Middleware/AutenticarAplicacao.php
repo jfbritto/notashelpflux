@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Aplicacao;
+use App\Support\EmpresaAtual;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,7 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
  * delas já foi válida um dia.
  *
  * A aplicação autenticada fica em `$request->attributes['aplicacao']`. É dela
- * que saem origem e perfil da nota, nunca do corpo da requisição.
+ * que saem origem e perfil da nota, nunca do corpo da requisição, e a
+ * empresa dela passa a ser a empresa atual (EmpresaAtual): a API só alcança
+ * as notas da própria empresa.
  */
 class AutenticarAplicacao
 {
@@ -29,6 +32,7 @@ class AutenticarAplicacao
         }
 
         $request->attributes->set('aplicacao', $aplicacao);
+        EmpresaAtual::fixar($aplicacao->empresa_id);
 
         return $next($request);
     }

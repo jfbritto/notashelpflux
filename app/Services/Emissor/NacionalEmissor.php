@@ -13,6 +13,7 @@ use App\Services\Emissor\Nacional\NfseRecebida;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
 use App\Services\Emissor\Nacional\SefinNacional;
 use App\Support\ChaveDeAcesso;
+use App\Support\EmpresaAtual;
 use App\Support\Sequencia;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -107,7 +108,7 @@ class NacionalEmissor implements Emissor
 
         $nota->update([
             'leiaute' => $leiaute,
-            'chave_idempotencia' => DpsNacional::id($serie, $numero),
+            'chave_idempotencia' => DpsNacional::id($nota->empresa, $serie, $numero),
             'corpo_enviado' => AssinaturaXml::assinar($xml, 'infDPS', $this->certificado),
         ]);
     }
@@ -246,7 +247,7 @@ class NacionalEmissor implements Emissor
         try {
             $sefin = $this->sefin($leiaute);
             $pedido = AssinaturaXml::assinar(
-                $this->pedido->montar($idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now(), $leiaute),
+                $this->pedido->montar($nota?->empresa ?? EmpresaAtual::ouPrincipal(), $idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now(), $leiaute),
                 'infPedReg',
                 $this->certificado,
             );
@@ -453,7 +454,9 @@ class NacionalEmissor implements Emissor
                 throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');
             }
 
-            if ($certificado->cnpj() !== config('fiscal.prestador.cnpj')) {
+            // Até a fase 2 do multiempresa o certificado é um só, o da
+            // HelpFlux (EmpresaAtual::ouPrincipal).
+            if ($certificado->cnpj() !== EmpresaAtual::ouPrincipal()->cnpj) {
                 throw new CertificadoIndisponivel('O certificado A1 é de outro CNPJ, e não do prestador.');
             }
 

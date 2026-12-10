@@ -87,12 +87,18 @@ return [
     /*
      * O emitente: HELPFLUX SOLUCOES EM TECNOLOGIA LTDA.
      *
+     * Desde a fase 1 do multiempresa (10/12/2026) o emitente é a empresa da
+     * nota (tabela `empresas`), e a HelpFlux é a nº 1. Estes valores só
+     * servem para a migração criar a empresa nº 1: nada em app/ lê daqui
+     * (EmpresaTest confere). Mudar o emitente é mudar a linha da empresa.
+     *
      * CNPJ e município saem impressos em toda nota, não são segredo. A
      * inscrição municipal do prestador não vai em lugar nenhum: mandá-la no
      * corpo da emissão faz a Notaas recusar com E0120, e a DPS não precisa
      * dela.
      */
     'prestador' => [
+        'razao_social' => 'HELPFLUX SOLUCOES EM TECNOLOGIA LTDA',
         'cnpj' => env('FISCAL_CNPJ', '58063432000121'),
         'codigo_municipio' => env('FISCAL_IBGE', '3204559'), // Santa Maria de Jetibá-ES
         'nome_municipio' => env('FISCAL_MUNICIPIO', 'Santa Maria de Jetibá'),

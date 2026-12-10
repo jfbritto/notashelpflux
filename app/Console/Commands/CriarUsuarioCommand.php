@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Empresa;
 use App\Models\User;
+use App\Support\EmpresaAtual;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -21,7 +23,8 @@ class CriarUsuarioCommand extends Command
     protected $signature = 'usuario:criar
         {nome : nome da pessoa}
         {email : e-mail de acesso}
-        {--papel=emissor : emissor ou admin}';
+        {--papel=emissor : emissor ou admin}
+        {--empresa=1 : id da empresa do usuário (a HelpFlux é a 1)}';
 
     protected $description = 'Cria um usuário da plataforma com senha sorteada';
 
@@ -41,6 +44,16 @@ class CriarUsuarioCommand extends Command
             return self::FAILURE;
         }
 
+        if (! $empresa = Empresa::find($this->option('empresa'))) {
+            $this->error("Empresa {$this->option('empresa')} não existe.");
+
+            return self::FAILURE;
+        }
+
+        // O usuário nasce na empresa atual (PertenceAEmpresa), e um comando
+        // não tem sessão: diz qual é.
+        EmpresaAtual::fixar($empresa->id);
+
         $senha = Str::password(16);
 
         User::create([
@@ -51,7 +64,7 @@ class CriarUsuarioCommand extends Command
             'email_verified_at' => now(),
         ]);
 
-        $this->info("Usuário criado como {$papel}.");
+        $this->info("Usuário criado como {$papel} em {$empresa->razao_social}.");
         $this->newLine();
         $this->line("  e-mail: {$this->argument('email')}");
         $this->line("  senha:  {$senha}");

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Empresa;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
 use Illuminate\Console\Command;
@@ -31,7 +32,7 @@ class CertificadoNacionalCommand extends Command
             return self::FAILURE;
         }
 
-        $prestador = (string) config('fiscal.prestador.cnpj');
+        $prestador = Empresa::principalMesmoSemBanco()->cnpj;
         $doPrestador = $certificado->cnpj() === $prestador;
         $dias = $certificado->diasParaVencer();
         $registro = $certificado->registro();

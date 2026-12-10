@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Aplicacao;
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Emissor;
 use App\Services\Emissor\EmissorFalso;
@@ -190,8 +191,8 @@ class ApiNotasTest extends TestCase
         $this->assertSame('helpdiet', $nota->origem);
         $this->assertSame('desenvolvimento', $nota->perfil);
         // Local da prestação: o padrão do perfil (prestador), não o do corpo.
-        $this->assertSame(config('fiscal.prestador.codigo_municipio'), $nota->local_prestacao_ibge);
-        $this->assertSame(config('fiscal.prestador.nome_municipio'), $nota->local_prestacao_nome);
+        $this->assertSame(Empresa::principal()->codigo_municipio, $nota->local_prestacao_ibge);
+        $this->assertSame(Empresa::principal()->nome_municipio, $nota->local_prestacao_nome);
     }
 
     public function test_descricao_e_competencia_do_corpo_sao_respeitadas(): void

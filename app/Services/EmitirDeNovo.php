@@ -27,7 +27,7 @@ class EmitirDeNovo
 {
     /** As colunas que a nota nova copia da recusada: o pedido, não o desfecho. */
     private const DADOS_DO_PEDIDO = [
-        'origem', 'perfil', 'descricao', 'valor', 'competencia', 'criada_por',
+        'empresa_id', 'origem', 'perfil', 'descricao', 'valor', 'competencia', 'criada_por',
         'tomador_tipo', 'tomador_documento', 'tomador_nome', 'tomador_email',
         'tomador_cep', 'tomador_logradouro', 'tomador_numero', 'tomador_complemento',
         'tomador_bairro', 'tomador_cidade', 'tomador_uf', 'tomador_ibge',

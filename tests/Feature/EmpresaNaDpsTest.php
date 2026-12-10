@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\DpsNacional;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
@@ -75,6 +76,7 @@ class EmpresaNaDpsTest extends TestCase
     public function test_o_pedido_de_cancelamento_da_helpflux_nao_muda(string $leiaute): void
     {
         $xml = app(PedidoDeCancelamento::class)->montar(
+            Empresa::principal(),
             self::CHAVE, 'Serviço cobrado em duplicidade', 1, CarbonImmutable::parse(self::AGORA, DpsNacional::FUSO), $leiaute
         );
 
@@ -83,7 +85,7 @@ class EmpresaNaDpsTest extends TestCase
 
     public function test_o_id_da_dps_da_helpflux_nao_muda(): void
     {
-        $this->assertSame('DPS320455925806343200012100001000000000000007', DpsNacional::id('00001', 7));
+        $this->assertSame('DPS320455925806343200012100001000000000000007', DpsNacional::id(Empresa::principal(), '00001', 7));
     }
 
     private function nomeDoGabarito(string $caso): string

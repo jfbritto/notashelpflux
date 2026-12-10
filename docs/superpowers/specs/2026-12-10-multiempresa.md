@@ -1,7 +1,8 @@
 # Multiempresa: o emissor para outras empresas
 
-> 10/12/2026. Desenho, nada do multiempresa implementado. Revisto no mesmo
-> dia, depois da reserva do E0657 (PR #33): seções 2, 3.6, 5, 6 e 7.
+> 10/12/2026. Desenho. Revisto no mesmo dia, depois da reserva do E0657
+> (PR #33): seções 2, 3.6, 5, 6 e 7. A fase 1 foi feita também em
+> 10/12/2026 (seção 5); as outras não começaram.
 > Complementa a
 > [spec principal](2026-08-11-notas-helpflux-design.md) e a do
 > [Portal Nacional](2026-12-09-emissao-direta-portal-nacional.md): o que elas
@@ -171,12 +172,30 @@ A migração não pode mudar nenhuma nota da HelpFlux.
 
    Falta a prefeitura corrigir a regra ou cadastrar exceção, pedido que vai
    pelo contador. Até lá, as notas da HelpFlux para CNPJ dependem do 1.01.
-1. **A empresa como entidade.** Tabela `empresas`, `empresa_id` nas tabelas,
-   escopos e a migração da seção 4. Nada muda na tela; a suíte e o teste de
-   regressão provam.
+1. **A empresa como entidade (feita em 10/12/2026).**
+   - Tabela `empresas` (CNPJ, razão social, município e situação no
+     Simples), com a HelpFlux como nº 1, criada dos valores do
+     `config/fiscal.php`. O emitente da DPS e do pedido de cancelamento é
+     `$nota->empresa`; o `prestador` do config só serve à migração e aos
+     comandos que rodam sem banco.
+   - `empresa_id` obrigatório em `notas`, `users`, `aplicacoes` e
+     `certificados_a1`, com as linhas de antes na HelpFlux. A idempotência
+     da API é `(empresa_id, origem, referencia_externa)`.
+   - Isolamento (decisão 9): `PertenceAEmpresa` e `EmpresaAtual`. O teste
+     de isolamento percorre todas as rotas com login, com duas empresas, e
+     falha quando o escopo é desligado.
+   - Regressão: a DPS e o pedido de cancelamento da HelpFlux, antes da
+     assinatura, saem iguais aos gabaritos gravados antes da troca
+     (`tests/fixtures/dps`, `EmpresaNaDpsTest`).
+   - Ficaram para a fase 2, marcados no código: o certificado, que segue um
+     só, o da HelpFlux (`EmpresaAtual::ouPrincipal`, `Empresa::principal`);
+     os perfis, que seguem no config; e a sequência da DPS, que segue
+     `dps:<ambiente>:<série>`.
 2. **Perfis, certificado e sequência por empresa.** Tela da plataforma para
    cadastrar empresa e perfis; a aba Certificado e o `nacional:testar`
-   passam a valer por empresa.
+   passam a valer por empresa; os perfis da HelpFlux vão para o banco e a
+   sequência ganha a empresa, como diz a seção 4; e saem os pontos marcados
+   na fase 1.
 3. **Piloto.** Uma segunda empresa real, primeiro na produção restrita
    (`nacional:testar` com o certificado dela), depois na produção, com as
    primeiras notas conferidas contra notas do portal, como fazemos com as da

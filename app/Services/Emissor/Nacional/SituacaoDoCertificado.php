@@ -2,6 +2,7 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Support\EmpresaAtual;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -54,8 +55,8 @@ final class SituacaoDoCertificado
             return new self(self::COM_PROBLEMA, problema: $e->getMessage());
         }
 
-        if ($certificado->cnpj() !== config('fiscal.prestador.cnpj')) {
-            return new self(self::COM_PROBLEMA, $certificado, 'O certificado A1 em uso é de outro CNPJ, e não do da HelpFlux.');
+        if ($certificado->cnpj() !== EmpresaAtual::ouPrincipal()->cnpj) {
+            return new self(self::COM_PROBLEMA, $certificado, 'O certificado A1 em uso é de outro CNPJ, e não do da empresa.');
         }
 
         $dias = $certificado->diasParaVencer();

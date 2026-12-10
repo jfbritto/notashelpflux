@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PertenceAEmpresa;
 use App\Services\Emissor\Emissores;
 use App\Support\Documento;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,7 +12,7 @@ use Illuminate\Support\Str;
 
 class Nota extends Model
 {
-    use HasFactory;
+    use HasFactory, PertenceAEmpresa;
 
     /**
      * Por quanto tempo uma nota sem resposta do emissor ainda é reenviada com

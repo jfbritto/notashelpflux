@@ -2,6 +2,7 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Models\Empresa;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DOMDocument;
@@ -25,7 +26,8 @@ final class PedidoDeCancelamento
 
     public const MOTIVO_MINIMO = 15;
 
-    public function montar(string $chave, string $motivo, int $ambiente, CarbonInterface $agora, string $versao = DpsNacional::VERSAO): string
+    /** O autor do evento é a empresa emitente da nota. */
+    public function montar(Empresa $empresa, string $chave, string $motivo, int $ambiente, CarbonInterface $agora, string $versao = DpsNacional::VERSAO): string
     {
         $documento = new DOMDocument('1.0', 'UTF-8');
         $pedido = $documento->createElementNS(DpsNacional::NAMESPACE, 'pedRegEvento');
@@ -38,7 +40,7 @@ final class PedidoDeCancelamento
         $this->filho($inf, 'verAplic', DpsNacional::APLICATIVO);
         // Um minuto antes, pelo mesmo motivo do dhEmi da DPS (relógio).
         $this->filho($inf, 'dhEvento', CarbonImmutable::instance($agora)->setTimezone(DpsNacional::FUSO)->subMinute()->format('Y-m-d\TH:i:sP'));
-        $this->filho($inf, 'CNPJAutor', (string) config('fiscal.prestador.cnpj'));
+        $this->filho($inf, 'CNPJAutor', $empresa->cnpj);
         $this->filho($inf, 'chNFSe', $chave);
 
         $evento = $this->filho($inf, 'e'.self::EVENTO);

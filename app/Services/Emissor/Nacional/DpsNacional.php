@@ -2,6 +2,7 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Support\Documento;
 use Carbon\CarbonImmutable;
@@ -43,14 +44,15 @@ final class DpsNacional
      * O id da DPS: "DPS" + município emissor (7) + tipo de inscrição (2 =
      * CNPJ) + CNPJ (14) + série (5) + número (15). É também a chave de
      * idempotência da nota no nacional: a Sefin recusa a mesma DPS duas vezes
-     * (E0014), e `GET /dps/{id}` devolve a NFS-e que ela gerou.
+     * (E0014), e `GET /dps/{id}` devolve a NFS-e que ela gerou. O município
+     * e o CNPJ são os da empresa emitente.
      */
-    public static function id(string $serie, int $numero): string
+    public static function id(Empresa $empresa, string $serie, int $numero): string
     {
         return 'DPS'
-            .config('fiscal.prestador.codigo_municipio')
+            .$empresa->codigo_municipio
             .'2'
-            .str_pad((string) config('fiscal.prestador.cnpj'), 14, '0', STR_PAD_LEFT)
+            .str_pad($empresa->cnpj, 14, '0', STR_PAD_LEFT)
             .str_pad($serie, 5, '0', STR_PAD_LEFT)
             .str_pad((string) $numero, 15, '0', STR_PAD_LEFT);
     }
@@ -73,6 +75,7 @@ final class DpsNacional
     public function montar(Nota $nota, string $serie, int $numero, int $ambiente, CarbonInterface $agora, string $versao = self::VERSAO): string
     {
         $perfil = $nota->perfilDeServico();
+        $empresa = $nota->empresa;
         $reserva = $versao === self::RESERVA;
         $emissao = $this->emissao($agora);
 
@@ -82,7 +85,7 @@ final class DpsNacional
         $documento->appendChild($dps);
 
         $inf = $this->filho($dps, 'infDPS');
-        $inf->setAttribute('Id', self::id($serie, $numero));
+        $inf->setAttribute('Id', self::id($empresa, $serie, $numero));
         $this->filho($inf, 'tpAmb', (string) $ambiente);
         $this->filho($inf, 'dhEmi', $emissao->format('Y-m-d\TH:i:sP'));
         $this->filho($inf, 'verAplic', self::APLICATIVO);
@@ -94,9 +97,9 @@ final class DpsNacional
         if (! $reserva) {
             $this->filho($inf, 'finNFSe', '0');  // NFS-e regular
         }
-        $this->filho($inf, 'cLocEmi', (string) config('fiscal.prestador.codigo_municipio'));
+        $this->filho($inf, 'cLocEmi', $empresa->codigo_municipio);
 
-        $this->prestador($inf);
+        $this->prestador($inf, $empresa);
         $this->tomador($inf, $nota);
         if (! $reserva) {
             $this->filho($inf, 'indDest', '0');  // o destinatário é o próprio tomador
@@ -141,15 +144,14 @@ final class DpsNacional
      * municipal a Sefin tira do cadastro (a NFS-e nº 32 saiu assim), e a
      * situação no Simples precisa bater com o cadastro dele (E0160).
      */
-    private function prestador(DOMElement $inf): void
+    private function prestador(DOMElement $inf, Empresa $empresa): void
     {
-        $simples = config('fiscal.prestador.simples_nacional');
         $prestador = $this->filho($inf, 'prest');
-        $this->filho($prestador, 'CNPJ', (string) config('fiscal.prestador.cnpj'));
+        $this->filho($prestador, 'CNPJ', $empresa->cnpj);
         $regime = $this->filho($prestador, 'regTrib');
-        $this->filho($regime, 'opSimpNac', (string) $simples['op_simp_nac']);
-        $this->filho($regime, 'regApTribSN', (string) $simples['reg_ap_trib_sn']);
-        $this->filho($regime, 'regEspTrib', (string) $simples['reg_esp_trib']);
+        $this->filho($regime, 'opSimpNac', (string) $empresa->op_simp_nac);
+        $this->filho($regime, 'regApTribSN', (string) $empresa->reg_ap_trib_sn);
+        $this->filho($regime, 'regEspTrib', (string) $empresa->reg_esp_trib);
     }
 
     private function tomador(DOMElement $inf, Nota $nota): void

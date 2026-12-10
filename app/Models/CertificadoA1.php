@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PertenceAEmpresa;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CertificadoA1 extends Model
 {
+    use PertenceAEmpresa;
+
     protected $table = 'certificados_a1';
 
     protected $guarded = ['id'];

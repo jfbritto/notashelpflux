@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Aplicacao;
+use App\Models\Empresa;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,6 +18,9 @@ class AplicacaoFactory extends Factory
     public function definition(): array
     {
         return [
+            // A HelpFlux, criada pela migração: o teste que precisa de outra
+            // empresa diz qual.
+            'empresa_id' => Empresa::PRINCIPAL,
             'nome' => 'Hotel em Dia',
             'origem' => 'hotelemdia',
             'perfil' => 'software',

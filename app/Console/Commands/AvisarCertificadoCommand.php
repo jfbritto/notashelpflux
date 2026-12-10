@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Empresa;
 use App\Models\User;
 use App\Notifications\CertificadoPedeAtencao;
 use App\Services\Emissor\Nacional\SituacaoDoCertificado;
+use App\Support\EmpresaAtual;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -28,6 +30,10 @@ class AvisarCertificadoCommand extends Command
 
     public function handle(): int
     {
+        // Até a fase 2 do multiempresa o certificado é o da HelpFlux: a
+        // situação é a dele, e o aviso vai só para os masters dela.
+        EmpresaAtual::fixar(Empresa::PRINCIPAL);
+
         $situacao = SituacaoDoCertificado::atual();
 
         if (! $this->option('testar') && ! $this->diaDeAvisar($situacao)) {
