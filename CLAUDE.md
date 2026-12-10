@@ -164,9 +164,12 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   contador orientou "não retido" (10/12/2026). Por isso, desde 10/12/2026
   há a reserva: no E0657 do 1.02 a mesma nota vai de novo no 1.01, com outra
   DPS, pelo endereço `sefin_101` (`/SefinNacional`, só na produção) e fica
-  com `leiaute = 1.01`. `NACIONAL_RESERVA_E0657=false` desliga. Não sabemos
-  até quando o 1.01 aceita: se ele também recusar, a nota fecha como erro,
-  sem laço. O definitivo é a prefeitura corrigir a regra ou cadastrar
+  com `leiaute = 1.01`. `NACIONAL_RESERVA_E0657=false` desliga. Em
+  10/12/2026 funcionou: a nota da SAID-CARE (TreinaEdu), emitida de novo,
+  virou a NFS-e nº 79 pela DPS nº 4, com o XML igual ao da nº 56 da Notaas
+  fora número, datas, série e endereço em maiúsculas. Não sabemos até quando
+  o 1.01 aceita: se ele também recusar, a nota fecha como erro, sem laço.
+  A chave de acesso do 1.01 sai só com números. O definitivo é a prefeitura corrigir a regra ou cadastrar
   exceções ([multiempresa, fase 0](docs/superpowers/specs/2026-12-10-multiempresa.md)).
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
   pedido sem resposta que não virou evento não chegou: a reconciliação
