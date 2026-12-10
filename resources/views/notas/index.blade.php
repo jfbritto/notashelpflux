@@ -240,6 +240,17 @@
                                                 <a href="{{ route('notas.create', ['repetir' => $nota->id]) }}"
                                                    class="text-xs font-medium text-gray-500 hover:text-emerald-700">Repetir</a>
                                             @endif
+                                            {{-- A nota de um sistema recusada pela prefeitura: nasce outra
+                                                 com os mesmos dados e a referência dele (EmitirDeNovo). --}}
+                                            @if($ehAdmin && $nota->podeSerEmitidaDeNovo())
+                                                <form method="POST" action="{{ route('notas.emitir-de-novo', $nota) }}"
+                                                      onsubmit="return confirm('Emitir esta nota de novo, com os mesmos dados? A recusada fica no histórico.')">
+                                                    @csrf
+                                                    <button type="submit" class="text-xs font-medium text-emerald-600 hover:text-emerald-700">Emitir de novo</button>
+                                                </form>
+                                            @elseif($nota->foiEmitidaDeNovo())
+                                                <span class="text-xs text-gray-400">Emitida de novo</span>
+                                            @endif
                                             {{-- Sem isso, quem cancela ou emite fica sem saber que a
                                                  confirmação leva minutos: a reconciliação só roda a cada
                                                  5 min, e o cron não avisa ninguém. --}}

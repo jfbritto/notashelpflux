@@ -51,6 +51,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/notas', [NotaController::class, 'store'])->name('notas.store');
     Route::post('/notas/{nota}/cancelar', [NotaController::class, 'cancelar'])->name('notas.cancelar');
     Route::post('/notas/{nota}/verificar', [NotaController::class, 'verificar'])->name('notas.verificar');
+    // A nota de um sistema recusada pela prefeitura: só o master emite de novo.
+    Route::post('/notas/{nota}/emitir-de-novo', [NotaController::class, 'emitirDeNovo'])
+        ->middleware('can:admin')->name('notas.emitir-de-novo');
 
     // Conveniência do formulário. Autenticadas para não virarem proxy aberto
     // de consulta a serviço de terceiro em nome do nosso IP.

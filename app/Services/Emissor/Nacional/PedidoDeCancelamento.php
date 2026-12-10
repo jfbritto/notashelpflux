@@ -9,7 +9,7 @@ use DOMElement;
 
 /**
  * O pedido de registro do evento 101101 (cancelamento pelo emitente), no
- * leiaute 1.02, ainda sem assinatura.
+ * leiaute da nota (1.02, ou o 1.01 da reserva), ainda sem assinatura.
  *
  * O id é "PRE" + chave de acesso (50) + código do evento (6), e o motivo
  * tem de 15 a 255 caracteres (TSMotivo). O código do motivo vai 9
@@ -25,11 +25,11 @@ final class PedidoDeCancelamento
 
     public const MOTIVO_MINIMO = 15;
 
-    public function montar(string $chave, string $motivo, int $ambiente, CarbonInterface $agora): string
+    public function montar(string $chave, string $motivo, int $ambiente, CarbonInterface $agora, string $versao = DpsNacional::VERSAO): string
     {
         $documento = new DOMDocument('1.0', 'UTF-8');
         $pedido = $documento->createElementNS(DpsNacional::NAMESPACE, 'pedRegEvento');
-        $pedido->setAttribute('versao', DpsNacional::VERSAO);
+        $pedido->setAttribute('versao', $versao);
         $documento->appendChild($pedido);
 
         $inf = $this->filho($pedido, 'infPedReg');

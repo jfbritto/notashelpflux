@@ -23,12 +23,31 @@ class SefinNacional
 {
     public const SEGUNDOS = 30;
 
-    public function __construct(private Certificado $certificado, private string $ambiente) {}
+    /**
+     * @param  string  $leiaute  o da DPS: o 1.02 em `sefin`, o 1.01 da reserva
+     *                           em `sefin_101` (só na produção)
+     */
+    public function __construct(
+        private Certificado $certificado,
+        private string $ambiente,
+        private string $leiaute = DpsNacional::VERSAO,
+    ) {}
+
+    /** O ambiente tem endereço para o leiaute? (a produção restrita não tem o 1.01) */
+    public static function temEndereco(string $ambiente, string $leiaute): bool
+    {
+        return filled(config("fiscal.nacional.enderecos.{$ambiente}.".self::servico($leiaute)));
+    }
+
+    private static function servico(string $leiaute): string
+    {
+        return $leiaute === DpsNacional::RESERVA ? 'sefin_101' : 'sefin';
+    }
 
     /** POST /nfse: a DPS assinada. 201 traz a NFS-e; 400, os erros. */
     public function emitir(string $dpsAssinada): Response
     {
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->post('/nfse', [
+        return $this->chamar(fn (PendingRequest $http) => $http->post('/nfse', [
             'dpsXmlGZipB64' => self::compactar($dpsAssinada),
         ]));
     }
@@ -45,25 +64,25 @@ class SefinNacional
     {
         $numeros = preg_replace('/^DPS/', '', $idDps);
 
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->get('/dps/'.$numeros));
+        return $this->chamar(fn (PendingRequest $http) => $http->get('/dps/'.$numeros));
     }
 
     /** GET /nfse/{chave}: a NFS-e. */
     public function consultarNfse(string $chave): Response
     {
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->get('/nfse/'.$chave));
+        return $this->chamar(fn (PendingRequest $http) => $http->get('/nfse/'.$chave));
     }
 
     /** GET /nfse/{chave}/eventos/{tipo}/{sequencia}: 404 é "não há evento". */
     public function consultarEvento(string $chave, string $tipo, int $sequencia = 1): Response
     {
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->get("/nfse/{$chave}/eventos/{$tipo}/{$sequencia}"));
+        return $this->chamar(fn (PendingRequest $http) => $http->get("/nfse/{$chave}/eventos/{$tipo}/{$sequencia}"));
     }
 
     /** POST /nfse/{chave}/eventos: o pedido de evento assinado. */
     public function registrarEvento(string $chave, string $pedidoAssinado): Response
     {
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->post("/nfse/{$chave}/eventos", [
+        return $this->chamar(fn (PendingRequest $http) => $http->post("/nfse/{$chave}/eventos", [
             'pedidoRegistroEventoXmlGZipB64' => self::compactar($pedidoAssinado),
         ]));
     }
@@ -94,15 +113,14 @@ class SefinNacional
      * Toda chamada com o certificado em arquivos temporários, apagados no
      * fim mesmo quando a chamada falha.
      *
-     * @param  'sefin'  $servico
      * @param  callable(PendingRequest): Response  $chamada
      */
-    private function chamar(string $servico, callable $chamada): Response
+    private function chamar(callable $chamada): Response
     {
         $arquivos = $this->certificado->comoArquivosPem();
 
         try {
-            $http = Http::baseUrl(rtrim((string) config("fiscal.nacional.enderecos.{$this->ambiente}.{$servico}"), '/'))
+            $http = Http::baseUrl(rtrim((string) config("fiscal.nacional.enderecos.{$this->ambiente}.".self::servico($this->leiaute)), '/'))
                 ->acceptJson()
                 ->timeout(self::SEGUNDOS)
                 ->withOptions(array_filter([

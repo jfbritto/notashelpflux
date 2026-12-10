@@ -11,6 +11,7 @@ use App\Services\Emissor\Nacional\SefinNacional;
 use App\Services\Emissor\NacionalEmissor;
 use App\Services\EmitirNota;
 use App\Services\ReenviarNota;
+use App\Support\Sequencia;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -34,6 +35,8 @@ class NacionalEmissorTest extends TestCase
     use RefreshDatabase;
 
     private const SEFIN = 'sefin.nacional.test/SefinNacional';
+
+    private const SEFIN_101 = 'sefin101.nacional.test/SefinNacional';
 
     protected function setUp(): void
     {
@@ -145,6 +148,150 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame('erro', $nota->status);
         $this->assertSame('E0625: Alíquota não deve ser informada', $nota->erro);
         $this->assertNull($nota->id_no_emissor);
+    }
+
+    /**
+     * A reserva do E0657 (10/12/2026): a nota que o 1.02 recusa porque o
+     * município parametrizou retenção vai no 1.01, com outra DPS, gravada
+     * antes do envio, e fica marcada com o leiaute.
+     */
+    public function test_e0657_no_1_02_vai_de_novo_no_1_01_com_outra_dps(): void
+    {
+        $this->ligarReserva();
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0657', 'A informação de retenção do ISSQN (tpRetISSQN) informada na DPS está em desacordo'), 400),
+            'POST '.self::SEFIN_101.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+        ]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('emitida', $nota->status);
+        $this->assertSame(DpsNacional::RESERVA, $nota->leiaute);
+        $this->assertSame(self::CHAVE_DE_TESTE, $nota->id_no_emissor);
+        // A DPS recusada gastou o nº 1; a do 1.01 é a nº 2.
+        $this->assertSame(DpsNacional::id('00001', 2), $nota->chave_idempotencia);
+        $this->assertStringContainsString('versao="1.01"', $nota->corpo_enviado);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), self::SEFIN_101.'/nfse')
+            && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $nota->corpo_enviado);
+        Http::assertSentCount(2);
+    }
+
+    /** No 1.01 a reserva não se repete: E0657 de novo fecha como erro. */
+    public function test_e0657_tambem_no_1_01_fecha_como_erro_sem_laco(): void
+    {
+        $this->ligarReserva();
+        $recusa = Http::response($this->respostaDeRecusa('E0657', 'Retenção em desacordo'), 400);
+        $this->portal(['POST '.self::SEFIN.'/nfse' => $recusa, 'POST '.self::SEFIN_101.'/nfse' => $recusa]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('erro', $nota->status);
+        $this->assertSame('E0657: Retenção em desacordo', $nota->erro);
+        Http::assertSentCount(2);
+    }
+
+    /** Sem o endereço do 1.01 (a produção restrita) ou com a reserva desligada, o E0657 fica recusado. */
+    public function test_sem_endereco_do_1_01_ou_com_a_reserva_desligada_o_e0657_fica(): void
+    {
+        $this->portal(['POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0657', 'Retenção em desacordo'), 400)]);
+        $this->assertSame('erro', $this->emitir()->status);
+
+        $this->ligarReserva();
+        config(['fiscal.nacional.reserva_no_e0657' => false]);
+        $this->portal(['POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0657', 'Retenção em desacordo'), 400)]);
+        $nota = $this->emitir();
+
+        $this->assertSame('erro', $nota->status);
+        $this->assertSame(DpsNacional::VERSAO, $nota->leiaute);
+        Http::assertSentCount(1);
+    }
+
+    /** Outra recusa não aciona a reserva: só o E0657. */
+    public function test_outra_recusa_nao_vai_pela_reserva(): void
+    {
+        $this->ligarReserva();
+        $this->portal(['POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0625', 'Alíquota não deve ser informada'), 400)]);
+
+        $nota = $this->emitir();
+
+        $this->assertSame('erro', $nota->status);
+        $this->assertSame(DpsNacional::VERSAO, $nota->leiaute);
+        Http::assertSentCount(1);
+    }
+
+    /**
+     * O caso da SAID-CARE (10/12/2026): a nota do TreinaEdu recusada com
+     * E0657 antes da reserva existir. O master emite de novo, a nota nova
+     * leva outro E0657 no 1.02 e sai pelo 1.01, com a referência do SaaS.
+     */
+    public function test_a_nota_recusada_antes_da_reserva_emite_de_novo_pelo_1_01(): void
+    {
+        $recusada = Nota::factory()->create([
+            'origem' => 'treinaedu',
+            'referencia_externa' => 'inv-7',
+            'emissor' => 'nacional',
+            'status' => 'erro',
+            'erro' => 'E0657: Retenção em desacordo',
+            'chave_idempotencia' => DpsNacional::id('00001', 1),
+        ]);
+        // A DPS da recusada gastou o nº 1 da série.
+        Sequencia::proximo('dps:'.config('fiscal.nacional.ambiente').':'.config('fiscal.nacional.serie'));
+        $this->ligarReserva();
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0657', 'Retenção em desacordo'), 400),
+            'POST '.self::SEFIN_101.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+        ]);
+
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+            ->post(route('notas.emitir-de-novo', $recusada))
+            ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Nota emitida de novo (Portal Nacional)'));
+
+        $nova = Nota::where('referencia_externa', 'inv-7')->sole();
+        $this->assertSame('emitida', $nova->status);
+        $this->assertSame('nacional', $nova->emissor);
+        $this->assertSame(DpsNacional::RESERVA, $nova->leiaute);
+        $this->assertSame(self::CHAVE_DE_TESTE, $nova->id_no_emissor);
+        // Outras DPS, nunca a da recusada: a nº 2 no 1.02, a nº 3 no 1.01.
+        $this->assertSame(DpsNacional::id('00001', 3), $nova->chave_idempotencia);
+        $this->assertSame('inv-7#recusada-'.$recusada->id, $recusada->refresh()->referencia_externa);
+        $this->assertSame('erro', $recusada->status);
+        Http::assertSentCount(2);
+    }
+
+    /** A nota do 1.01 que ficou sem resposta é reenviada pelo endereço do 1.01, com o mesmo XML. */
+    public function test_o_reenvio_da_nota_do_1_01_vai_pelo_endereco_dele(): void
+    {
+        $this->ligarReserva();
+        $this->portal([
+            'POST '.self::SEFIN.'/nfse' => Http::response($this->respostaDeRecusa('E0657', 'Retenção em desacordo'), 400),
+            'POST '.self::SEFIN_101.'/nfse' => fn () => throw new ConnectionException('timeout'),
+        ]);
+        $nota = $this->emitir();
+        $this->assertSame('processando', $nota->status);
+        $corpo = $nota->corpo_enviado;
+
+        $this->portal([
+            'GET '.self::SEFIN_101.'/dps/*' => Http::response(['erro' => ['codigo' => 'E2404']], 404),
+            'POST '.self::SEFIN_101.'/nfse' => Http::response($this->respostaDeEmissao(), 201),
+        ]);
+        $this->reconciliar();
+
+        $this->assertSame('emitida', $nota->refresh()->status);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $corpo);
+    }
+
+    public function test_a_nota_do_1_01_cancela_pelo_endereco_e_no_leiaute_dele(): void
+    {
+        $this->ligarReserva();
+        $nota = $this->emitida(['leiaute' => DpsNacional::RESERVA]);
+        $this->portal([
+            'POST '.self::SEFIN_101.'/nfse/'.self::CHAVE_DE_TESTE.'/eventos' => Http::response(['eventoXmlGZipB64' => SefinNacional::compactar('<evento>ok</evento>')], 201),
+        ]);
+
+        $this->assertTrue(app(CancelarNota::class)->cancelar($nota, 'Serviço cobrado em duplicidade')['ok']);
+
+        $this->assertSame('cancelada', $nota->refresh()->status);
+        Http::assertSent(fn (Request $r) => str_contains(SefinNacional::descompactar($r['pedidoRegistroEventoXmlGZipB64']), 'versao="1.01"'));
     }
 
     /**
@@ -445,6 +592,12 @@ class NacionalEmissorTest extends TestCase
         $pdf = Storage::disk('local')->get("nfse/{$nota->id}.pdf");
         $this->assertStringStartsWith('%PDF-1.4', $pdf);
         $this->assertStringContainsString('/ExtGState', $pdf);
+    }
+
+    /** O endereço do 1.01, que na vida real só a produção tem. */
+    private function ligarReserva(): void
+    {
+        config(['fiscal.nacional.enderecos.producao_restrita.sefin_101' => 'https://'.self::SEFIN_101]);
     }
 
     /** A rodada da reconciliação, passada a espera dela pelo webhook (30 min). */

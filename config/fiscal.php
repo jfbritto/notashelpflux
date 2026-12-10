@@ -57,11 +57,26 @@ return [
         'enderecos' => [
             'producao' => [
                 'sefin' => 'https://sefin.nfse.gov.br/v2',
+                // O 1.01, para a reserva do E0657 (abaixo). Era o endereço do
+                // nosso primeiro desenho, conferido na página oficial em
+                // 09/12/2026; a Notaas emitiu por ele até essa data.
+                'sefin_101' => 'https://sefin.nfse.gov.br/SefinNacional',
             ],
             'producao_restrita' => [
                 'sefin' => 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional',
             ],
         ],
+        /*
+         * A reserva do E0657 (10/12/2026). Santa Maria de Jetibá parametrizou
+         * retenção do ISS pelo tomador em todos os serviços para tomador com
+         * CNPJ, e o contador orienta "não retido". No 1.01 a parametrização é
+         * um alerta (dezenas de notas para CNPJ aceitas desde 01/08/2026); no
+         * 1.02 ela recusa (E0657), e o 1.02 não tem campo para justificar.
+         * Ligada, a nota que o 1.02 recusar com E0657 vai de novo no 1.01, com
+         * outra DPS. Desligue quando a prefeitura corrigir a regra ou quando
+         * o 1.01 sair do ar.
+         */
+        'reserva_no_e0657' => (bool) env('NACIONAL_RESERVA_E0657', true),
         // A faixa do admin avisa quando o certificado está para vencer, e o
         // e-mail sai a partir daí (AvisarCertificadoCommand).
         'dias_de_aviso_do_certificado' => 30,

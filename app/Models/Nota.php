@@ -126,6 +126,41 @@ class Nota extends Model
         return in_array($this->status, ['emitida', 'erro', 'cancelada'], true);
     }
 
+    /**
+     * O que vai no fim da referência da nota recusada quando ela é emitida de
+     * novo (EmitirDeNovo): a referência original passa para a nota nova, e a
+     * recusada fica com esta marca e o próprio id.
+     */
+    public const MARCA_DA_RECUSADA = '#recusada-';
+
+    /**
+     * A nota da API que a prefeitura recusou e ainda pode ser emitida de
+     * novo. A manual tem o "Repetir"; a que tem id no emissor não foi
+     * recusada (emitir outra seria a nota duas vezes).
+     */
+    public function podeSerEmitidaDeNovo(): bool
+    {
+        return $this->status === 'erro'
+            && $this->origem !== 'manual'
+            && blank($this->id_no_emissor)
+            && filled($this->referencia_externa)
+            && ! $this->foiEmitidaDeNovo();
+    }
+
+    /** A recusada que já cedeu a referência a uma nota nova. */
+    public function foiEmitidaDeNovo(): bool
+    {
+        return str_ends_with((string) $this->referencia_externa, self::MARCA_DA_RECUSADA.$this->id);
+    }
+
+    /** A referência que o SaaS mandou, sem a marca de emitida de novo. */
+    public function referenciaOriginal(): ?string
+    {
+        return $this->foiEmitidaDeNovo()
+            ? substr($this->referencia_externa, 0, -strlen(self::MARCA_DA_RECUSADA.$this->id))
+            : $this->referencia_externa;
+    }
+
     public function autora()
     {
         return $this->belongsTo(User::class, 'criada_por');

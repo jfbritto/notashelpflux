@@ -108,6 +108,59 @@ class DpsNacionalTest extends TestCase
         $this->assertSame(0, $this->contar($xml, '//n:IBSCBS/n:finNFSe | //n:IBSCBS/n:indDest | //n:gIBSCBS'));
     }
 
+    /**
+     * A DPS da reserva do E0657 (10/12/2026) no leiaute 1.01: passa no XSD
+     * dele e tem os campos na mesma sequência da NFS-e nº 56 (Notaas,
+     * 10/11/2026, software para CNPJ com endereço e e-mail), que a Sefin
+     * aceitou com o ISS não retido.
+     */
+    public function test_a_dps_de_reserva_segue_o_leiaute_1_01_da_nota_56(): void
+    {
+        $nota = Nota::factory()->create([
+            'origem' => 'treinaedu', 'referencia_externa' => 'inv-56', 'perfil' => 'software',
+            'tomador_tipo' => 'pj', 'tomador_documento' => '11222333000181', 'tomador_complemento' => null,
+            'tomador_email' => 'financeiro@velunora.test',
+        ]);
+        $dps = (new DpsNacional)->montar($nota, '1', 42, 2, now(), DpsNacional::RESERVA);
+        $xml = AssinaturaXml::assinar($dps, 'infDPS', Certificado::doConfig());
+
+        $this->assertSame([], EsquemaNacional::erros($xml, EsquemaNacional::DPS, DpsNacional::RESERVA));
+        $this->assertSame('1.01', $this->valor($xml, '/n:DPS/@versao'));
+        $this->assertSame('1', $this->valor($xml, '//n:tribMun/n:tpRetISSQN'));
+        $this->assertSame([
+            'DPS', 'infDPS', 'tpAmb', 'dhEmi', 'verAplic', 'serie', 'nDPS', 'dCompet', 'tpEmit', 'cLocEmi',
+            'prest', 'CNPJ', 'regTrib', 'opSimpNac', 'regApTribSN', 'regEspTrib',
+            'toma', 'CNPJ', 'xNome', 'end', 'endNac', 'cMun', 'CEP', 'xLgr', 'nro', 'xBairro', 'email',
+            'serv', 'locPrest', 'cLocPrestacao', 'cServ', 'cTribNac', 'xDescServ', 'cNBS',
+            'valores', 'vServPrest', 'vServ', 'trib', 'tribMun', 'tribISSQN', 'tpRetISSQN', 'totTrib', 'pTotTribSN',
+            'IBSCBS', 'finNFSe', 'indFinal', 'cIndOp', 'indDest', 'valores', 'trib', 'gIBSCBS', 'CST', 'cClassTrib',
+        ], $this->sequencia($dps));
+    }
+
+    public function test_a_dps_de_reserva_de_nutricao_passa_no_esquema_do_1_01(): void
+    {
+        $xml = AssinaturaXml::assinar(
+            (new DpsNacional)->montar(Nota::factory()->create(['perfil' => 'nutricao']), '1', 43, 2, now(), DpsNacional::RESERVA),
+            'infDPS',
+            Certificado::doConfig(),
+        );
+
+        $this->assertSame([], EsquemaNacional::erros($xml, EsquemaNacional::DPS, DpsNacional::RESERVA));
+        $this->assertSame('200', $this->valor($xml, '//n:IBSCBS/n:valores/n:trib/n:gIBSCBS/n:CST'));
+    }
+
+    public function test_o_pedido_de_cancelamento_do_1_01_passa_no_esquema_dele(): void
+    {
+        $pedido = AssinaturaXml::assinar(
+            (new PedidoDeCancelamento)->montar(self::CHAVE_DE_TESTE, 'Valor cobrado em duplicidade', 2, now(), DpsNacional::RESERVA),
+            'infPedReg',
+            Certificado::doConfig(),
+        );
+
+        $this->assertSame([], EsquemaNacional::erros($pedido, EsquemaNacional::PEDIDO_DE_EVENTO, DpsNacional::RESERVA));
+        $this->assertSame('1.01', $this->valor($pedido, '/n:pedRegEvento/@versao'));
+    }
+
     /** O 1.02 aceita o CNPJ alfanumérico do tomador. */
     public function test_cnpj_alfanumerico_passa_no_esquema(): void
     {
@@ -183,6 +236,17 @@ class DpsNacionalTest extends TestCase
     private function valor(string $xml, string $caminho): string
     {
         return (string) $this->xpath($xml)->evaluate("string({$caminho})");
+    }
+
+    /** @return list<string> os nomes dos elementos, na ordem do documento */
+    private function sequencia(string $xml): array
+    {
+        $nomes = [];
+        foreach ($this->xpath($xml)->query('//*') as $elemento) {
+            $nomes[] = $elemento->localName;
+        }
+
+        return $nomes;
     }
 
     private function contar(string $xml, string $caminho): int
