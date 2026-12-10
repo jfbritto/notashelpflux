@@ -130,4 +130,22 @@ class Nota extends Model
     {
         return $this->belongsTo(User::class, 'criada_por');
     }
+
+    /**
+     * As notas que o usuário alcança: o master, todas; o emissor, só as que
+     * ele mesmo emitiu na tela (10/12/2026; antes via todas as manuais, de
+     * qualquer um). É o único lugar desse recorte: a lista, o painel, o
+     * "Repetir" e o Gate `gerir-nota` passam por aqui.
+     */
+    public function scopeVisivelPara(Builder $query, User $usuario): void
+    {
+        if (! $usuario->ehAdmin()) {
+            $query->where('origem', 'manual')->where('criada_por', $usuario->id);
+        }
+    }
+
+    public function estaVisivelPara(User $usuario): bool
+    {
+        return $usuario->ehAdmin() || ($this->origem === 'manual' && $this->criada_por === $usuario->id);
+    }
 }

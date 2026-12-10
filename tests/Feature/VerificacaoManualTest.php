@@ -32,7 +32,7 @@ class VerificacaoManualTest extends TestCase
         $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'emitida', 'numero' => '123']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'autorizada'));
 
@@ -44,7 +44,7 @@ class VerificacaoManualTest extends TestCase
         $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Ainda sem confirmação'));
 
@@ -56,7 +56,7 @@ class VerificacaoManualTest extends TestCase
         $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'erro', 'erro' => 'E0120 inscricao do prestador']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'E0120 inscricao do prestador'));
 
@@ -70,7 +70,7 @@ class VerificacaoManualTest extends TestCase
         ]);
         EmissorFalso::responderConsultaCom(['status' => 'cancelada']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', 'Cancelamento confirmado.');
 
@@ -84,7 +84,7 @@ class VerificacaoManualTest extends TestCase
         ]);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Ainda sem confirmação'));
 
@@ -103,7 +103,7 @@ class VerificacaoManualTest extends TestCase
             'xml_url' => 'https://storage.notaas.test/n.xml',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('erro', fn ($m) => str_contains($m, 'nada pendente'));
 
@@ -121,13 +121,13 @@ class VerificacaoManualTest extends TestCase
         $nota = Nota::factory()->create(['status' => 'processando', 'id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'processando']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Ainda sem confirmação'));
 
         EmissorFalso::responderConsultaCom(['status' => 'emitida']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('erro', fn ($m) => str_contains($m, 'Aguarde'));
 
@@ -157,7 +157,7 @@ class VerificacaoManualTest extends TestCase
             'xml_url' => 'https://storage.notaas.test/n.xml',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'PDF'));
 
@@ -171,7 +171,7 @@ class VerificacaoManualTest extends TestCase
         $nota = Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
         EmissorFalso::responderConsultaCom(['status' => 'emitida']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'ainda não terminou'));
 

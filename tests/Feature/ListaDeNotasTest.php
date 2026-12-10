@@ -25,7 +25,7 @@ class ListaDeNotasTest extends TestCase
             'xml_url' => 'https://storage.notaas.test/n.xml',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertOk()
             ->assertSee('Clínica Exemplo Ltda')
@@ -39,7 +39,7 @@ class ListaDeNotasTest extends TestCase
         Nota::factory()->create(['tomador_tipo' => 'pj', 'tomador_documento' => '11222333000181']);
         Nota::factory()->create(['tomador_tipo' => 'pf', 'tomador_documento' => '52998224725']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertSee('11.222.333/0001-81')
             ->assertSee('529.982.247-25');
@@ -56,7 +56,7 @@ class ListaDeNotasTest extends TestCase
 
         // O seletor de situação tem "Não emitidas" e "e em emissão" nas
         // opções: a conferência é no selo da linha.
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index', ['situacao' => 'erro']))
             ->assertSee('E0120 inscricao do prestador')
             ->assertSee('font-medium bg-red-50 text-red-700 border-red-200">Não emitida</span>', false)
@@ -81,7 +81,7 @@ class ListaDeNotasTest extends TestCase
     {
         $this->umaDeCadaSituacao();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertSee('Cliente Emitida')
             ->assertSee('Cliente Em Emissao')
@@ -93,7 +93,7 @@ class ListaDeNotasTest extends TestCase
     public function test_o_filtro_de_situacao_separa_as_notas(): void
     {
         $this->umaDeCadaSituacao();
-        $usuario = User::factory()->create();
+        $usuario = User::factory()->create(['papel' => 'admin']);
         $nomes = ['Cliente Emitida', 'Cliente Em Emissao', 'Cliente Recusada', 'Cliente Cancelada'];
 
         $esperado = [
@@ -139,21 +139,35 @@ class ListaDeNotasTest extends TestCase
      * A emissora vê as notas dela; o admin acompanha a operação inteira. É a
      * diferença entre emitir e administrar.
      */
-    public function test_emissor_ve_so_as_manuais_e_admin_ve_todas(): void
+    /**
+     * Desde 10/12/2026 o emissor vê só as notas que ele mesmo emitiu; antes
+     * via todas as manuais, de qualquer um. O master vê todas.
+     */
+    public function test_emissor_ve_so_as_dele_e_master_ve_todas(): void
     {
-        Nota::factory()->create(['origem' => 'manual', 'tomador_nome' => 'Paciente Particular']);
+        $brunelli = User::factory()->create(['papel' => 'emissor']);
+        $outra = User::factory()->create(['papel' => 'emissor']);
+        $master = User::factory()->create(['papel' => 'admin']);
+
+        Nota::factory()->create(['origem' => 'manual', 'criada_por' => $brunelli->id, 'tomador_nome' => 'Paciente da Brunelli']);
+        Nota::factory()->create(['origem' => 'manual', 'criada_por' => $outra->id, 'tomador_nome' => 'Paciente da Outra']);
+        Nota::factory()->create(['origem' => 'manual', 'criada_por' => $master->id, 'tomador_nome' => 'Cliente do Master']);
         Nota::factory()->create([
             'origem' => 'treinaedu', 'referencia_externa' => 'inv-1', 'tomador_nome' => 'Empresa Assinante',
         ]);
 
-        $this->actingAs(User::factory()->create(['papel' => 'emissor']))
+        $this->actingAs($brunelli)
             ->get(route('notas.index'))
-            ->assertSee('Paciente Particular')
+            ->assertSee('Paciente da Brunelli')
+            ->assertDontSee('Paciente da Outra')
+            ->assertDontSee('Cliente do Master')
             ->assertDontSee('Empresa Assinante');
 
-        $this->actingAs(User::factory()->create(['papel' => 'admin']))
+        $this->actingAs($master)
             ->get(route('notas.index'))
-            ->assertSee('Paciente Particular')
+            ->assertSee('Paciente da Brunelli')
+            ->assertSee('Paciente da Outra')
+            ->assertSee('Cliente do Master')
             ->assertSee('Empresa Assinante');
     }
 
@@ -167,7 +181,7 @@ class ListaDeNotasTest extends TestCase
             'tomador_documento' => '11222333000181',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.create', ['repetir' => $nota->id]))
             ->assertOk()
             ->assertSee('Clínica Exemplo Ltda')
@@ -230,7 +244,7 @@ class ListaDeNotasTest extends TestCase
         Nota::factory()->create(['perfil' => 'nutricao', 'tomador_nome' => 'Paciente da Nutricao']);
         Nota::factory()->create(['perfil' => 'desenvolvimento', 'tomador_nome' => 'Cliente do Sistema']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index', ['perfil' => 'nutricao']))
             ->assertSee('Paciente da Nutricao')
             ->assertDontSee('Cliente do Sistema');
@@ -308,7 +322,7 @@ class ListaDeNotasTest extends TestCase
     {
         Nota::factory()->emitida()->create(['id_no_emissor' => 'abc-1']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertSee('Buscar PDF');
     }
@@ -320,7 +334,7 @@ class ListaDeNotasTest extends TestCase
             'pdf_url' => 'https://storage.notaas.test/n.pdf',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertDontSee('Buscar PDF');
     }

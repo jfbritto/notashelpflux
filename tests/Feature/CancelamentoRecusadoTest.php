@@ -172,7 +172,7 @@ class CancelamentoRecusadoTest extends TestCase
             'cancelamento_erro' => self::MOTIVO_DA_RECUSA,
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.verificar', $nota))
             ->assertSessionHas('erro', fn ($m) => str_contains($m, 'recusou o cancelamento') && str_contains($m, 'E0840'));
 
@@ -184,7 +184,7 @@ class CancelamentoRecusadoTest extends TestCase
         $nota = $this->comCancelamentoPedido();
         $nota->forceFill(['cancelamento_solicitado_em' => null, 'cancelamento_recusado' => self::MOTIVO_DA_RECUSA])->save();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.index'))
             ->assertSee('Cancelamento recusado: '.self::MOTIVO_DA_RECUSA)
             ->assertDontSee('aguardando confirmação')
@@ -196,7 +196,7 @@ class CancelamentoRecusadoTest extends TestCase
         $nota = $this->comCancelamentoPedido();
         $nota->forceFill(['cancelamento_solicitado_em' => null, 'cancelamento_recusado' => self::MOTIVO_DA_RECUSA])->save();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->post(route('notas.cancelar', $nota), ['motivo' => 'Nota emitida em duplicidade para o cliente'])
             ->assertSessionHas('sucesso');
 

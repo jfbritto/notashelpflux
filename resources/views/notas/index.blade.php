@@ -4,7 +4,7 @@
             <div>
                 <h2 class="text-2xl font-semibold leading-tight text-white">Notas fiscais</h2>
                 <p class="mt-1 text-sm text-emerald-200">
-                    {{ auth()->user()->ehAdmin() ? 'Todas as notas do CNPJ da HelpFlux, da tela e dos sistemas.' : 'As notas emitidas por aqui.' }}
+                    {{ auth()->user()->ehAdmin() ? 'Todas as notas do CNPJ da HelpFlux, da tela e dos sistemas.' : 'As notas que você emitiu.' }}
                 </p>
             </div>
             <a href="{{ route('notas.create') }}" class="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-50">
