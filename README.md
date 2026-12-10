@@ -31,6 +31,14 @@ padrão). A lista mostra o emissor de cada nota ao admin.
 Uma nota nunca troca de caminho depois de criada: a que nasceu na Notaas é
 consultada e cancelada pela Notaas, mesmo com o padrão já no nacional.
 
+No Portal Nacional, a DPS sai no leiaute 1.02. Se a Sefin recusar com E0657
+(a regra de retenção do ISS de Santa Maria de Jetibá, que no 1.01 só
+alertava), a mesma nota vai de novo no 1.01, com outra DPS
+(`NACIONAL_RESERVA_E0657`, ligado por padrão). A nota de um sistema que a
+prefeitura recusou ganha, pelas mãos do master, o botão **Emitir de novo**:
+nasce outra nota com os mesmos dados e a referência do sistema, que recebe o
+aviso como de costume.
+
 Dois papéis (aba **Usuários**, do master, desde 10/12/2026): o **master** vê
 todas as notas, o certificado e os usuários; o **emissor** emite e vê só as
 notas que ele mesmo emitiu. Usuário não se apaga, se desativa, e o

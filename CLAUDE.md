@@ -47,7 +47,13 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   nacional).
 - **A nota não troca de gateway.** `Emissores::para` usa o `emissor` gravado
   na criação; consultar, reenviar ou cancelar por outro caminho emitiria a
-  nota duas vezes (cada um tem a sua série de DPS). O falso vence tudo.
+  nota duas vezes (cada um tem a sua série de DPS). O falso vence tudo. No
+  nacional vale o mesmo para o `leiaute` (1.02, ou 1.01 da reserva do E0657):
+  depois do envio, tudo vai pelo endereço do leiaute gravado.
+- **A nota recusada não volta.** Nota de SaaS recusada ganha outra pelo
+  "Emitir de novo" (`EmitirDeNovo`, só o master): a nova herda os dados e a
+  referência, e a recusada fica com `#recusada-<id>` no fim da referência.
+  Nunca para nota com `id_no_emissor`.
 - **O certificado A1 e a senha nunca entram no git, no chat nem em log.**
   O João troca pela aba Certificado (`TrocarCertificado`): ficam cifrados
   com o `APP_KEY` em `certificados_a1`, e o anterior perde arquivo e senha.
@@ -155,8 +161,13 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   `GET https://adn.nfse.gov.br/parametrizacao/3204559/{aaaa-mm-dd}/retencoes`.
   As notas para CNPJ no 1.01 (as da Notaas até 09/12/2026) passaram sem
   retenção; a primeira no 1.02, do TreinaEdu em 10/12/2026, foi recusada. O
-  que fazer depende do contador
-  ([multiempresa, fase 0](docs/superpowers/specs/2026-12-10-multiempresa.md)).
+  contador orientou "não retido" (10/12/2026). Por isso, desde 10/12/2026
+  há a reserva: no E0657 do 1.02 a mesma nota vai de novo no 1.01, com outra
+  DPS, pelo endereço `sefin_101` (`/SefinNacional`, só na produção) e fica
+  com `leiaute = 1.01`. `NACIONAL_RESERVA_E0657=false` desliga. Não sabemos
+  até quando o 1.01 aceita: se ele também recusar, a nota fecha como erro,
+  sem laço. O definitivo é a prefeitura corrigir a regra ou cadastrar
+  exceções ([multiempresa, fase 0](docs/superpowers/specs/2026-12-10-multiempresa.md)).
 - O cancelamento é o evento 101101, com motivo de 15 a 255 caracteres. O
   pedido sem resposta que não virou evento não chegou: a reconciliação
   libera o botão Cancelar de novo.

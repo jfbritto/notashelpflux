@@ -32,6 +32,11 @@ use Throwable;
  *     novo se a DPS não gerou nota; a Sefin recusa a mesma DPS duas vezes
  *     (E0014) e aí também se pergunta;
  *   - `id_no_emissor` é a chave de acesso.
+ *
+ * O leiaute (`notas.leiaute`) também fica com a nota: o 1.02, ou o 1.01 da
+ * reserva quando o 1.02 recusa com E0657 (config/fiscal.php,
+ * `reserva_no_e0657`). Consulta, reenvio e cancelamento vão pelo endereço
+ * do leiaute da nota.
  */
 class NacionalEmissor implements Emissor
 {
@@ -45,7 +50,11 @@ class NacionalEmissor implements Emissor
     /** A DPS já gerou uma NFS-e. */
     private const DPS_REPETIDA = 'E0014';
 
-    private ?SefinNacional $sefin = null;
+    /** A retenção do ISS está em desacordo com a parametrização do município. */
+    private const RETENCAO_DO_MUNICIPIO = 'E0657';
+
+    /** @var array<string, SefinNacional> uma por leiaute */
+    private array $sefins = [];
 
     private ?Certificado $certificado = null;
 
@@ -57,9 +66,10 @@ class NacionalEmissor implements Emissor
     public function enviar(Nota $nota): array
     {
         $reenvio = filled($nota->chave_idempotencia);
+        $leiaute = $nota->leiaute ?: DpsNacional::VERSAO;
 
         try {
-            $sefin = $this->sefin();
+            $sefin = $this->sefin($leiaute);
         } catch (CertificadoIndisponivel $e) {
             Log::error('Portal Nacional: '.$e->getMessage(), ['nota' => $nota->id]);
 
@@ -82,16 +92,33 @@ class NacionalEmissor implements Emissor
         // remontado: o reenvio precisa ser a mesma DPS, ou a Sefin a trataria
         // como outra nota. A data de emissão fica a do primeiro envio.
         if ($nota->corpo_enviado === null) {
-            $serie = (string) config('fiscal.nacional.serie');
-            $numero = Sequencia::proximo('dps:'.config('fiscal.nacional.ambiente').':'.$serie);
-            $xml = $this->dps->montar($nota, $serie, $numero, $sefin->tipoDeAmbiente(), now());
-
-            $nota->update([
-                'chave_idempotencia' => DpsNacional::id($serie, $numero),
-                'corpo_enviado' => AssinaturaXml::assinar($xml, 'infDPS', $this->certificado),
-            ]);
+            $this->prepararDps($nota, $leiaute, $sefin);
         }
 
+        return $this->mandar($nota, $sefin);
+    }
+
+    /** A DPS assinada, com o próximo número da série, gravada na nota ANTES do envio. */
+    private function prepararDps(Nota $nota, string $leiaute, SefinNacional $sefin): void
+    {
+        $serie = (string) config('fiscal.nacional.serie');
+        $numero = Sequencia::proximo('dps:'.config('fiscal.nacional.ambiente').':'.$serie);
+        $xml = $this->dps->montar($nota, $serie, $numero, $sefin->tipoDeAmbiente(), now(), $leiaute);
+
+        $nota->update([
+            'leiaute' => $leiaute,
+            'chave_idempotencia' => DpsNacional::id($serie, $numero),
+            'corpo_enviado' => AssinaturaXml::assinar($xml, 'infDPS', $this->certificado),
+        ]);
+    }
+
+    /**
+     * O POST da DPS gravada na nota e o que a resposta quer dizer.
+     *
+     * @return array<string, mixed>
+     */
+    private function mandar(Nota $nota, SefinNacional $sefin): array
+    {
         try {
             $resposta = $sefin->emitir($nota->corpo_enviado);
         } catch (ConnectionException $e) {
@@ -129,6 +156,23 @@ class NacionalEmissor implements Emissor
             return ['status' => 'processando'];
         }
 
+        // E0657 no 1.02 (10/12/2026): a retenção que o município parametrizou
+        // não bate com o "não retido" que o contador orienta. A DPS recusada
+        // não gerou nota, então a mesma nota vai no 1.01, onde a regra é só
+        // um alerta, com outra DPS (outro número, gravado antes do envio).
+        if (in_array(self::RETENCAO_DO_MUNICIPIO, $codigos, true) && $this->vaiPelaReserva($nota)) {
+            Log::warning('Portal Nacional: E0657 no 1.02; a nota vai de novo no 1.01, com outra DPS', [
+                'nota' => $nota->id,
+                'dps_recusada' => $nota->chave_idempotencia,
+                'erros' => $erros,
+            ]);
+
+            $reserva = $this->sefin(DpsNacional::RESERVA);
+            $this->prepararDps($nota, DpsNacional::RESERVA, $reserva);
+
+            return $this->mandar($nota, $reserva);
+        }
+
         // A DPS vai junto no log, sem a assinatura: sem ver o que foi enviado,
         // cada recusa vira um chute. Não há segredo nela.
         Log::error('Portal Nacional: DPS recusada', [
@@ -150,7 +194,7 @@ class NacionalEmissor implements Emissor
         $nota = Nota::where('id_no_emissor', $idNoEmissor)->first();
 
         try {
-            $sefin = $this->sefin();
+            $sefin = $this->sefin($nota?->leiaute ?: DpsNacional::VERSAO);
             $cancelamento = $sefin->consultarEvento($idNoEmissor, PedidoDeCancelamento::EVENTO);
         } catch (CertificadoIndisponivel|ConnectionException $e) {
             Log::warning('Portal Nacional: consulta sem resposta', ['chave' => $idNoEmissor, 'erro' => $e->getMessage()]);
@@ -195,10 +239,14 @@ class NacionalEmissor implements Emissor
             return ['status' => 'erro', 'erro' => 'O motivo do cancelamento precisa ter pelo menos 15 caracteres.'];
         }
 
+        // O pedido vai no leiaute da nota e pelo endereço dele.
+        $nota = Nota::where('id_no_emissor', $idNoEmissor)->first();
+        $leiaute = $nota?->leiaute ?: DpsNacional::VERSAO;
+
         try {
-            $sefin = $this->sefin();
+            $sefin = $this->sefin($leiaute);
             $pedido = AssinaturaXml::assinar(
-                $this->pedido->montar($idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now()),
+                $this->pedido->montar($idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now(), $leiaute),
                 'infPedReg',
                 $this->certificado,
             );
@@ -217,7 +265,7 @@ class NacionalEmissor implements Emissor
         }
 
         if ($resposta->status() === 201) {
-            if ($nota = Nota::where('id_no_emissor', $idNoEmissor)->first()) {
+            if ($nota !== null) {
                 if ($evento = SefinNacional::descompactar($resposta->json('eventoXmlGZipB64'))) {
                     DocumentosDaNota::arquivar($nota, 'cancelamento.xml', $evento);
                 }
@@ -381,22 +429,37 @@ class NacionalEmissor implements Emissor
         return $partes === [] ? null : implode(' | ', $partes);
     }
 
-    private function sefin(): SefinNacional
+    /**
+     * Ligada, com endereço do 1.01 no ambiente (só a produção tem), e só uma
+     * vez: a nota que já está no 1.01 e ainda assim leva E0657 fica recusada.
+     */
+    private function vaiPelaReserva(Nota $nota): bool
     {
-        if ($this->sefin !== null) {
-            return $this->sefin;
+        return ($nota->leiaute ?: DpsNacional::VERSAO) !== DpsNacional::RESERVA
+            && config('fiscal.nacional.reserva_no_e0657')
+            && SefinNacional::temEndereco((string) config('fiscal.nacional.ambiente'), DpsNacional::RESERVA);
+    }
+
+    private function sefin(string $leiaute = DpsNacional::VERSAO): SefinNacional
+    {
+        if (isset($this->sefins[$leiaute])) {
+            return $this->sefins[$leiaute];
         }
 
-        $certificado = $this->certificado = Certificado::ativo();
+        if ($this->certificado === null) {
+            $certificado = Certificado::ativo();
 
-        if ($certificado->vencido()) {
-            throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');
+            if ($certificado->vencido()) {
+                throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');
+            }
+
+            if ($certificado->cnpj() !== config('fiscal.prestador.cnpj')) {
+                throw new CertificadoIndisponivel('O certificado A1 é de outro CNPJ, e não do prestador.');
+            }
+
+            $this->certificado = $certificado;
         }
 
-        if ($certificado->cnpj() !== config('fiscal.prestador.cnpj')) {
-            throw new CertificadoIndisponivel('O certificado A1 é de outro CNPJ, e não do prestador.');
-        }
-
-        return $this->sefin = new SefinNacional($certificado, (string) config('fiscal.nacional.ambiente'));
+        return $this->sefins[$leiaute] = new SefinNacional($this->certificado, (string) config('fiscal.nacional.ambiente'), $leiaute);
     }
 }

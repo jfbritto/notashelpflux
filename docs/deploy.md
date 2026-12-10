@@ -291,6 +291,12 @@ pela aba). Ver "O certificado pela aba", logo abaixo.
    nasceram no nacional continuam sendo consultadas e canceladas por ele,
    então o certificado fica no lugar.
 
+A reserva do E0657 (desde 10/12/2026) vem ligada sem nada no `.env`: a nota
+recusada no 1.02 pela regra de retenção do município vai de novo no 1.01,
+em `https://sefin.nfse.gov.br/SefinNacional`. Para desligar,
+`NACIONAL_RESERVA_E0657=false` e `php artisan config:cache`; as notas que já
+saíram no 1.01 continuam sendo consultadas e canceladas por lá.
+
 Depois da virada:
 
 - O XML e o DANFSe de cada nota ficam em `storage/app/private/nfse/` e saem

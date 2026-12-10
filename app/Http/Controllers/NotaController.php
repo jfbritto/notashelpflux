@@ -6,6 +6,7 @@ use App\Http\Requests\EmitirNotaRequest;
 use App\Models\Nota;
 use App\Services\CancelarNota;
 use App\Services\Emissor\Emissores;
+use App\Services\EmitirDeNovo;
 use App\Services\EmitirNota;
 use App\Services\VerificarNota;
 use App\Support\Documento;
@@ -124,6 +125,19 @@ class NotaController extends Controller
         $resultado = $verificarNota->verificar($nota);
 
         return redirect()->route('notas.index')
+            ->with($resultado['ok'] ? 'sucesso' : 'erro', $resultado['mensagem']);
+    }
+
+    /**
+     * Emite de novo a nota de um sistema que a prefeitura recusou
+     * (EmitirDeNovo). Só o master: a rota fica atrás de `can:admin`, e o
+     * emissor nem alcança nota da API.
+     */
+    public function emitirDeNovo(Nota $nota, EmitirDeNovo $emitirDeNovo)
+    {
+        $resultado = $emitirDeNovo->emitir($nota);
+
+        return redirect()->route('notas.index', ($resultado['nota']->status ?? null) === 'erro' ? ['situacao' => 'erro'] : [])
             ->with($resultado['ok'] ? 'sucesso' : 'erro', $resultado['mensagem']);
     }
 

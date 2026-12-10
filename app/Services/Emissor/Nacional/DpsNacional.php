@@ -11,11 +11,13 @@ use DOMElement;
 
 /**
  * A DPS (Declaração de Prestação de Serviço) que a Sefin Nacional transforma
- * em NFS-e, no leiaute 1.02 (NT 009), ainda sem assinatura.
+ * em NFS-e, no leiaute 1.02 (NT 009) ou no 1.01, ainda sem assinatura.
  *
  * Começou no 1.01, mas a produção restrita passou a aceitar só o 1.02 em
  * 07/12/2026 (recusa E1235 no atributo `versao`, primeiro envio de teste em
  * 09/12/2026). A produção tem os dois, o 1.01 com fim ainda por anunciar.
+ * O 1.01 é a reserva do E0657 (NacionalEmissor): no 1.02 a retenção que o
+ * município parametrizou recusa a nota; no 1.01 ela é só um alerta.
  *
  * É o equivalente do PayloadDaNota para o Portal Nacional, montado a partir
  * do mesmo perfil de config/fiscal.php. As regras do Anexo I que pesam aqui
@@ -25,6 +27,9 @@ use DOMElement;
 final class DpsNacional
 {
     public const VERSAO = '1.02';
+
+    /** O leiaute de reserva, para a nota que o 1.02 recusa com E0657. */
+    public const RESERVA = '1.01';
 
     public const NAMESPACE = 'http://www.sped.fazenda.gov.br/nfse';
 
@@ -65,14 +70,15 @@ final class DpsNacional
     /**
      * @param  int  $ambiente  1 produção, 2 produção restrita (tpAmb)
      */
-    public function montar(Nota $nota, string $serie, int $numero, int $ambiente, CarbonInterface $agora): string
+    public function montar(Nota $nota, string $serie, int $numero, int $ambiente, CarbonInterface $agora, string $versao = self::VERSAO): string
     {
         $perfil = $nota->perfilDeServico();
+        $reserva = $versao === self::RESERVA;
         $emissao = $this->emissao($agora);
 
         $documento = new DOMDocument('1.0', 'UTF-8');
         $dps = $documento->createElementNS(self::NAMESPACE, 'DPS');
-        $dps->setAttribute('versao', self::VERSAO);
+        $dps->setAttribute('versao', $versao);
         $documento->appendChild($dps);
 
         $inf = $this->filho($dps, 'infDPS');
@@ -85,15 +91,19 @@ final class DpsNacional
         $this->filho($inf, 'dCompet', $this->competencia($nota, $emissao));
         $this->filho($inf, 'tpEmit', '1');
         // No 1.02 a finalidade e o destinatário saíram do grupo IBS/CBS.
-        $this->filho($inf, 'finNFSe', '0');  // NFS-e regular
+        if (! $reserva) {
+            $this->filho($inf, 'finNFSe', '0');  // NFS-e regular
+        }
         $this->filho($inf, 'cLocEmi', (string) config('fiscal.prestador.codigo_municipio'));
 
         $this->prestador($inf);
         $this->tomador($inf, $nota);
-        $this->filho($inf, 'indDest', '0');  // o destinatário é o próprio tomador
-        $this->servico($inf, $nota, $perfil);
+        if (! $reserva) {
+            $this->filho($inf, 'indDest', '0');  // o destinatário é o próprio tomador
+        }
+        $this->servico($inf, $nota, $perfil, $reserva);
         $this->valores($inf, $nota);
-        $this->ibsCbs($inf, $perfil);
+        $this->ibsCbs($inf, $perfil, $reserva);
 
         return $documento->saveXML();
     }
@@ -175,7 +185,7 @@ final class DpsNacional
     }
 
     /** @param  array<string, mixed>  $perfil */
-    private function servico(DOMElement $inf, Nota $nota, array $perfil): void
+    private function servico(DOMElement $inf, Nota $nota, array $perfil, bool $reserva): void
     {
         $servico = $this->filho($inf, 'serv');
         $this->filho($this->filho($servico, 'locPrest'), 'cLocPrestacao', (string) $nota->local_prestacao_ibge);
@@ -183,11 +193,15 @@ final class DpsNacional
         $codigo = $this->filho($servico, 'cServ');
         $this->filho($codigo, 'cTribNac', $perfil['codigo_tributacao_nacional']);
         // Só dígitos (TSCodNBS). Obrigatório quando vai o grupo IBS/CBS
-        // (E0322). No 1.02 vem antes da descrição.
-        if (isset($perfil['nbs'])) {
-            $this->filho($codigo, 'cNBS', preg_replace('/\D/', '', $perfil['nbs']));
+        // (E0322). No 1.02 vem antes da descrição; no 1.01, depois.
+        $nbs = isset($perfil['nbs']) ? preg_replace('/\D/', '', $perfil['nbs']) : null;
+        if ($nbs !== null && ! $reserva) {
+            $this->filho($codigo, 'cNBS', $nbs);
         }
         $this->filho($codigo, 'xDescServ', $this->texto($nota->descricao, 2000));
+        if ($nbs !== null && $reserva) {
+            $this->filho($codigo, 'cNBS', $nbs);
+        }
     }
 
     /**
@@ -215,9 +229,13 @@ final class DpsNacional
      * real do mesmo serviço (config/fiscal.php). Perfil sem a tupla não manda
      * o grupo: o Simples está dispensado de destacar IBS/CBS em 2026.
      *
+     * No 1.01 o grupo ainda leva a finalidade e o destinatário, e a tupla vai
+     * dentro de `gIBSCBS`: é o desenho da NFS-e nº 56 (Notaas, 10/11/2026),
+     * aceita pela Sefin.
+     *
      * @param  array<string, mixed>  $perfil
      */
-    private function ibsCbs(DOMElement $inf, array $perfil): void
+    private function ibsCbs(DOMElement $inf, array $perfil, bool $reserva): void
     {
         if (empty($perfil['ibscbs'])) {
             return;
@@ -227,9 +245,18 @@ final class DpsNacional
         // comprado pela empresa para uso de sócio ou empregado), e não
         // "consumidor final": 0 também para o paciente pessoa física.
         $grupo = $this->filho($inf, 'IBSCBS');
+        if ($reserva) {
+            $this->filho($grupo, 'finNFSe', '0');
+        }
         $this->filho($grupo, 'indFinal', '0');
         $this->filho($grupo, 'cIndOp', $perfil['ibscbs']['indicador_operacao']);
+        if ($reserva) {
+            $this->filho($grupo, 'indDest', '0');
+        }
         $tributacao = $this->filho($this->filho($grupo, 'valores'), 'trib');
+        if ($reserva) {
+            $tributacao = $this->filho($tributacao, 'gIBSCBS');
+        }
         $this->filho($tributacao, 'CST', $perfil['ibscbs']['cst']);
         $this->filho($tributacao, 'cClassTrib', $perfil['ibscbs']['classificacao_tributaria']);
     }
