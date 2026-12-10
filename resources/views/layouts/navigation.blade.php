@@ -13,6 +13,9 @@
 
                 <!-- Navigation Links -->
                 <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
+                    <x-nav-link :href="route('painel')" :active="request()->routeIs('painel')">
+                        Painel
+                    </x-nav-link>
                     <x-nav-link :href="route('notas.index')" :active="request()->routeIs('notas.*')">
                         Notas fiscais
                     </x-nav-link>
@@ -30,6 +33,18 @@
                     @endcan
                 </div>
             </div>
+
+            <div class="flex items-center gap-1 sm:gap-2">
+            {{-- O olhinho (10/12/2026): esconde os valores em todas as telas,
+                 neste navegador. A escolha fica no localStorage, o <head> do
+                 layout a aplica antes de desenhar, e os ícones trocam pela
+                 classe do <html> (app.css). O clique é do app.js. --}}
+            <button type="button" data-olho-dos-valores onclick="window.alternarValores()"
+                    aria-pressed="false" aria-label="Esconder os valores" title="Esconder os valores"
+                    class="rounded-md p-2 text-emerald-200 transition hover:bg-emerald-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+                <svg class="so-com-valores-visiveis h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="so-com-valores-escondidos h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>
+            </button>
 
             <!-- Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6">
@@ -75,12 +90,16 @@
                     </svg>
                 </button>
             </div>
+            </div>
         </div>
     </div>
 
     <!-- Responsive Navigation Menu -->
     <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
+            <x-responsive-nav-link :href="route('painel')" :active="request()->routeIs('painel')">
+                Painel
+            </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('notas.index')" :active="request()->routeIs('notas.*')">
                 Notas fiscais
             </x-responsive-nav-link>

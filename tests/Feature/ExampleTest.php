@@ -19,17 +19,18 @@ class ExampleTest extends TestCase
         $this->get('/')->assertRedirect(route('login'));
     }
 
-    public function test_a_raiz_leva_quem_ja_entrou_para_as_notas(): void
+    /** Desde 10/12/2026 quem entra cai no painel; antes, na lista. */
+    public function test_a_raiz_leva_quem_ja_entrou_para_o_painel(): void
     {
         $this->actingAs(User::factory()->create())
             ->get('/')
-            ->assertRedirect(route('notas.index'));
+            ->assertRedirect(route('painel'));
     }
 
-    public function test_o_dashboard_do_esqueleto_tambem_cai_nas_notas(): void
+    public function test_o_dashboard_do_esqueleto_tambem_cai_no_painel(): void
     {
         $this->actingAs(User::factory()->create())
             ->get('/dashboard')
-            ->assertRedirect(route('notas.index'));
+            ->assertRedirect(route('painel'));
     }
 }

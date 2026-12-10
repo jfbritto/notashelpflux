@@ -234,7 +234,9 @@
                                     {{ $rotuloDoEmissor }}
                                     <span class="mt-0.5 block text-xs font-normal text-gray-500">
                                         @if($chave === 'notaas')
-                                            {{ $notasDoMes }}@if($limiteDoMes) de {{ $limiteDoMes }}@endif notas neste mês
+                                            {{-- O olhinho esconde o contador da Notaas também. --}}
+                                            <span class="so-com-valores-visiveis">{{ $notasDoMes }}@if($limiteDoMes) de {{ $limiteDoMes }}@endif notas neste mês</span>
+                                            <span class="so-com-valores-escondidos">•• notas neste mês</span>
                                         @else
                                             Direto no nfse.gov.br, com o certificado da HelpFlux
                                         @endif

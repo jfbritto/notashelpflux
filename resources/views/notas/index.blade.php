@@ -21,17 +21,8 @@
         // própria cai no cinza em vez de sumir do filtro.
         //
         // Cada SaaS aparece com o próprio ícone e a paleta da própria logo
-        // (08/12/2026), copiados do repositório dele: o favicon, ou o ícone
-        // do app quando não há SVG, em public/img/origens. O texto vai no
-        // tom escuro da marca (contraste de leitura em letra pequena), e o
-        // fundo e a borda no tom principal, bem claros.
-        $marcas = [
-            'treinaedu' => ['icone' => 'treinaedu.png', 'texto' => '#4926F0', 'tom' => '#6D4EFF'],
-            'helpdiet' => ['icone' => 'helpdiet.png', 'texto' => '#3B7B45', 'tom' => '#3B7B45'],
-            'hotelemdia' => ['icone' => 'hotelemdia.svg', 'texto' => '#092A49', 'tom' => '#0E7C7D'],
-            'helpcheck' => ['icone' => 'helpcheck.svg', 'texto' => '#1A45D6', 'tom' => '#3B82FF'],
-            'nutriii' => ['icone' => 'nutriii.svg', 'texto' => '#5D1CB6', 'tom' => '#8A59F6'],
-        ];
+        // (App\Support\MarcasDasOrigens, a mesma do painel).
+        $marcas = \App\Support\MarcasDasOrigens::MARCAS;
         $cinza = 'bg-gray-100 text-gray-600 border-gray-200';
         $origens = collect(config('fiscal.origens'))->mapWithKeys(fn ($rotulo, $chave) => [$chave => [
             $chave === 'manual' ? $rotulo : 'API · '.$rotulo,
@@ -105,7 +96,8 @@
                             default => 'border-gray-200 bg-white text-gray-600',
                         };
                     @endphp
-                    <span class="ml-auto rounded-full border px-3 py-1 text-xs {{ $corDoMes }}" data-contador-do-mes>
+                    {{-- O olhinho esconde também o contador (so-com-valores-visiveis). --}}
+                    <span class="so-com-valores-visiveis ml-auto rounded-full border px-3 py-1 text-xs {{ $corDoMes }}" data-contador-do-mes>
                         Notaas neste mês: <strong>{{ $notasDoMes }}</strong>@if($limiteDoMes) de {{ $limiteDoMes }}@endif
                         @if($noLimite)
                             · limite do plano atingido, confira no painel da Notaas antes de emitir
@@ -122,25 +114,7 @@
                                 <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Data</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Cliente</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Serviço</th>
-                                <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">
-                                    {{-- O olhinho: esconde os valores neste navegador (a escolha
-                                         fica no localStorage; o <head> do layout aplica antes de
-                                         desenhar). Os ícones trocam pela mesma classe (app.css), sem Alpine. --}}
-                                    <span class="inline-flex items-center gap-1.5">
-                                        Valor
-                                        <button type="button" data-olho-dos-valores
-                                                x-data="{ escondidos: document.documentElement.classList.contains('valores-escondidos') }"
-                                                x-on:click="escondidos = ! escondidos; document.documentElement.classList.toggle('valores-escondidos', escondidos); localStorage.setItem('notas:valores-escondidos', escondidos ? '1' : '0')"
-                                                x-bind:aria-pressed="escondidos ? 'true' : 'false'"
-                                                x-bind:aria-label="escondidos ? 'Mostrar os valores' : 'Esconder os valores'"
-                                                x-bind:title="escondidos ? 'Mostrar os valores' : 'Esconder os valores'"
-                                                aria-label="Esconder os valores" title="Esconder os valores"
-                                                class="-m-1 rounded p-1 text-gray-400 transition hover:text-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-                                            <svg class="so-com-valores-visiveis h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                                            <svg class="so-com-valores-escondidos h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>
-                                        </button>
-                                    </span>
-                                </th>
+                                <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Valor</th>
                                 @if($ehAdmin)
                                     <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Emissor</th>
                                 @endif
@@ -182,10 +156,7 @@
                                         </span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 font-semibold text-gray-800" data-valor>
-                                        <span class="valor-empilhado">
-                                            <span class="valor-real">R$ {{ number_format($nota->valor, 2, ',', '.') }}</span>
-                                            <span class="valor-mascara tracking-widest text-gray-400">R$ ••••</span>
-                                        </span>
+                                        <x-valor :centavos="(int) round((float) $nota->valor * 100)" />
                                     </td>
                                     {{-- O gateway gravado na criação, que a nota não troca mais
                                          (Emissores). Só o admin, que é quem escolhe. --}}

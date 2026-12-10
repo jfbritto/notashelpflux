@@ -44,6 +44,12 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
   preenche o cliente pela Receita (BrasilAPI, com o minhareceita.org de
   reserva), e o CEP completa a cidade e o código IBGE.
+- **Painel** (`/painel`, a tela inicial desde 10/12/2026): o emitido no mês
+  com a variação sobre o anterior, notas, canceladas, os 12 meses empilhados
+  por serviço (com balão e tabela), por serviço, por origem (só o master) e
+  os maiores clientes; no alto, o que pede atenção. Conta só as emitidas,
+  pelo mês da emissão em Brasília, no recorte de quem olha. O olhinho do
+  topo esconde os valores em todas as telas, o contador da Notaas também.
 - **Fechamento da nota** pelo webhook da Notaas (`/webhooks/notaas`, de pé
   desde o PR #6) e pela reconciliação (`notas:reconciliar`, a cada 5 min).
 - **API para os SaaS** (`POST /api/notas`, `GET /api/notas/{referencia}`,
