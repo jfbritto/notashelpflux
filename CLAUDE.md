@@ -60,8 +60,9 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
 - **O certificado A1 e a senha nunca entram no git, no chat nem em log.**
   O João troca pela aba Certificado (`TrocarCertificado`): ficam cifrados
   com o `APP_KEY` em `certificados_a1`, e o anterior perde arquivo e senha.
-  `Certificado::ativo()` é o único jeito de pegar o certificado: o da aba
-  vence o arquivo do `.env`, que é só alternativa. Os testes geram um
+  `Certificado::ativo($empresa)` é o único jeito de pegar o certificado,
+  um por empresa: o da aba vence o arquivo do `.env`, que é só alternativa
+  e só da HelpFlux (outra empresa sem o dela não emite). Os testes geram um
   autoassinado na hora (`Tests\Concerns\FalaComPortalNacionalDeTeste`), com
   `Http::preventStrayRequests`; o `nacional:testar` só alcança a produção
   restrita.
@@ -83,8 +84,13 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   `config('fiscal.prestador')`, que só serve à migração e aos comandos sem
   banco (`Empresa::principalMesmoSemBanco`). O `IsolamentoEntreEmpresasTest`
   percorre todas as rotas com login: rota com parâmetro novo precisa ser
-  ensinada a ele. Até a fase 2, o certificado é um só, o da HelpFlux
-  (`EmpresaAtual::ouPrincipal`, `Empresa::principal`).
+  ensinada a ele. Desde a fase 2 também são da empresa o certificado A1
+  (a aba, o aviso e o e-mail de cada uma vão só aos masters dela), a série
+  da DPS (`empresas.serie_dps`) e o contador; sem nota (consulta pela
+  chave), a empresa sai do CNPJ da chave (`ChaveDeAcesso::cnpj`). A Notaas
+  é só da HelpFlux: a conta é dela e o prestador não vai no corpo, então a
+  nota de outra empresa sairia lá com o CNPJ da HelpFlux. Fora dela,
+  `Emissores` manda sempre pelo portal.
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
@@ -163,7 +169,11 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
   nunca passa da emissão (E0015).
 - O id da DPS é `DPS` + município + `2` + CNPJ + série(5) + número(15). Série
   00001 a 49999 é de aplicativo próprio (a Notaas usa 01608, o emissor web
-  70000). O número sai de `Sequencia`, um por ambiente.
+  70000); a nossa é a da empresa (`serie_dps`). O número sai de
+  `Sequencia`, um por empresa, ambiente e série: o da HelpFlux ficou com o
+  nome de antes do multiempresa (`dps:<ambiente>:<série>`), e o das outras
+  leva o id (`dps:<empresa>:<ambiente>:<série>`). Renomear o da HelpFlux
+  deixaria o código antigo, no meio de um deploy, recomeçar do 1.
 - A mesma DPS duas vezes dá E0014: a nota já existe, e `GET /dps/{id}` traz a
   chave. O reenvio pergunta antes de mandar o mesmo XML de novo. Nesse
   caminho o id vai só com os 42 números, sem o "DPS" (E2400); a DPS que não
@@ -236,7 +246,9 @@ encontram.
   E2E antes do PR. O merge é do João, ou do Claude quando ele autorizar. O
   deploy é manual desde 08/12/2026 (Actions sem créditos): depois do merge,
   `bash deploy/deploy-manual.sh` na `main` atualizada (suíte, script do
-  servidor e conferência).
+  servidor e conferência). Coluna nova que o código passa a ler vai num
+  deploy antes dele: entre o `git reset` e o `migrate` o código novo roda
+  sobre o banco antigo (foi assim na fase 2 do multiempresa, PR #37).
 - Produção (`/var/www/notas`, `php8.4`, usuário `deploy`) não é lida daqui.
   Quando precisar de um dado, passe ao João um comando que só lê e não
   imprime segredo nem dado do cliente.

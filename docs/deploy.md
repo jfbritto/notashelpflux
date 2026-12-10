@@ -257,7 +257,10 @@ pela aba). Ver "O certificado pela aba", logo abaixo.
    NACIONAL_SERIE=00001
    ```
 
-   Depois `php artisan config:cache`.
+   Depois `php artisan config:cache`. O arquivo do `.env` só vale para a
+   HelpFlux; outra empresa envia o dela pela aba. O `NACIONAL_SERIE` só
+   criou a série da HelpFlux na migração de 10/12/2026: desde então a série
+   é a de `empresas.serie_dps`, e mudar o `.env` não a muda.
 
 3. **Conferir sem emitir nada** (como `deploy`, em `/var/www/notas`):
 
@@ -326,7 +329,8 @@ Sefin" (uma consulta, sem emitir nada). Para trocar, envie o .pfx ou .p12
 com a senha. Antes de o novo entrar, nesta ordem:
 
 1. a senha abre o arquivo (o formato antigo, RC2, é convertido);
-2. o CNPJ é o do prestador (`FISCAL_CNPJ`, o da HelpFlux);
+2. o CNPJ é o da empresa de quem envia (cada empresa tem o seu certificado
+   desde a fase 2 do multiempresa; o da HelpFlux é o `FISCAL_CNPJ`);
 3. já começou a valer e não venceu;
 4. não é o mesmo em uso e não vence antes dele (para não subir o antigo);
 5. a Sefin do ambiente configurado aceita a conexão com ele.

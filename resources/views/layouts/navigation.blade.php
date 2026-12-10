@@ -22,7 +22,7 @@
                     @can('admin')
                         <x-nav-link :href="route('certificado.index')" :active="request()->routeIs('certificado.*')">
                             Certificado
-                            @if(\App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache())
+                            @if(\App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache(auth()->user()->empresa))
                                 {{-- O mesmo aviso da faixa, para quem já está na aba. --}}
                                 <span class="ml-1.5 h-2 w-2 rounded-full bg-amber-400" aria-label="pede atenção"></span>
                             @endif

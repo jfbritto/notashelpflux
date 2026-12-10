@@ -76,15 +76,25 @@ class EmpresaTest extends TestCase
             ->assertFailed();
     }
 
-    /** Até a fase 2 o certificado é o da HelpFlux: o aviso vai só aos masters dela. */
-    public function test_o_aviso_do_certificado_vai_so_aos_masters_da_helpflux(): void
+    /**
+     * Cada empresa tem o seu certificado (fase 2): o aviso de uma vai só aos
+     * masters dela, com o nome e a razão social dela.
+     */
+    public function test_o_aviso_do_certificado_de_cada_empresa_vai_aos_masters_dela(): void
     {
         Notification::fake();
         $daHelpflux = User::factory()->create(['papel' => 'admin']);
         $deOutra = User::factory()->create(['papel' => 'admin', 'empresa_id' => Empresa::factory()->create()->id]);
 
-        $this->artisan('nacional:avisar-certificado', ['--testar' => true]);
+        $this->artisan('nacional:avisar-certificado', ['--testar' => true])->assertSuccessful();
 
+        $empresaDoAviso = fn (User $quem) => Notification::sent($quem, CertificadoPedeAtencao::class)
+            ->map(fn (CertificadoPedeAtencao $aviso) => $aviso->toMail($quem)->introLines[0])->all();
+        $this->assertSame(['Empresa: HELPFLUX SOLUCOES EM TECNOLOGIA LTDA'], $empresaDoAviso($daHelpflux));
+        $this->assertSame(['Empresa: VELUNORA SERVICOS LTDA'], $empresaDoAviso($deOutra));
+
+        Notification::fake();
+        $this->artisan('nacional:avisar-certificado', ['--testar' => true, '--empresa' => Empresa::PRINCIPAL])->assertSuccessful();
         Notification::assertSentTo($daHelpflux, CertificadoPedeAtencao::class);
         Notification::assertNotSentTo($deOutra, CertificadoPedeAtencao::class);
     }

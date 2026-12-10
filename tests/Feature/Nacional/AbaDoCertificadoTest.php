@@ -3,6 +3,7 @@
 namespace Tests\Feature\Nacional;
 
 use App\Models\CertificadoA1;
+use App\Models\Empresa;
 use App\Models\User;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
@@ -85,7 +86,7 @@ class AbaDoCertificadoTest extends TestCase
             ->assertRedirect(route('certificado.index'))
             ->assertSessionHas('sucesso', fn ($m) => str_contains($m, 'Certificado trocado'));
 
-        $ativo = Certificado::ativo();
+        $ativo = Certificado::ativo(Empresa::principal());
         $this->assertNotNull($ativo->registro());
         $this->assertSame($this->admin->id, $ativo->registro()->enviado_por);
         $this->assertTrue($ativo->validoAte()->isAfter(now()->addDays(398)));
@@ -114,7 +115,7 @@ class AbaDoCertificadoTest extends TestCase
         $this->assertNull($anterior->getRawOriginal('pfx'));
         $this->assertNull($anterior->getRawOriginal('senha'));
         $this->assertNull($atual->substituido_em);
-        $this->assertSame($atual->id, Certificado::ativo()->registro()->id);
+        $this->assertSame($atual->id, Certificado::ativo(Empresa::principal())->registro()->id);
 
         $this->comoAdmin()->get(route('certificado.index'))->assertSee('Certificados anteriores');
     }
@@ -132,7 +133,7 @@ class AbaDoCertificadoTest extends TestCase
 
         $guardado = base64_decode(CertificadoA1::sole()->pfx);
         $this->assertTrue(openssl_pkcs12_read($guardado, $partes, self::SENHA_DE_TESTE));
-        $this->assertSame('58063432000121', Certificado::ativo()->cnpj());
+        $this->assertSame('58063432000121', Certificado::ativo(Empresa::principal())->cnpj());
     }
 
     /** O middleware que apara o formulário não pode mexer na senha do .pfx. */
@@ -164,7 +165,7 @@ class AbaDoCertificadoTest extends TestCase
         $this->assertErroContem($motivo);
 
         $this->assertSame(0, CertificadoA1::count());
-        $this->assertNull(Certificado::ativo()->registro());
+        $this->assertNull(Certificado::ativo(Empresa::principal())->registro());
     }
 
     public function test_certificado_vencido_e_recusado(): void
@@ -232,7 +233,7 @@ class AbaDoCertificadoTest extends TestCase
 
         $this->expectException(CertificadoIndisponivel::class);
         $this->expectExceptionMessage('APP_KEY');
-        Certificado::ativo();
+        Certificado::ativo(Empresa::principal());
     }
 
     // ------------------------------------------------- apoio

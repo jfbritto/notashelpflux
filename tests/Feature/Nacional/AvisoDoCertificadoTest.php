@@ -42,7 +42,7 @@ class AvisoDoCertificadoTest extends TestCase
         $this->actingAs($this->admin)->get(route('notas.index'))->assertDontSee('data-aviso-do-certificado', false);
 
         $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 20);
-        SituacaoDoCertificado::esquecer();
+        SituacaoDoCertificado::esquecer(Empresa::principal());
 
         $this->actingAs($this->admin)->get(route('notas.index'))
             ->assertSee('data-aviso-do-certificado', false)
@@ -54,12 +54,12 @@ class AvisoDoCertificadoTest extends TestCase
     public function test_a_semana_final_e_o_problema_ficam_em_vermelho(): void
     {
         $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 5);
-        SituacaoDoCertificado::esquecer();
+        SituacaoDoCertificado::esquecer(Empresa::principal());
         $this->actingAs($this->admin)->get(route('notas.index'))->assertSee('border-red-200 bg-red-50', false);
 
         // O .pfx do servidor que não abre: o portal parou, e a faixa diz por quê.
         config(['fiscal.nacional.certificado_senha' => 'outra']);
-        SituacaoDoCertificado::esquecer();
+        SituacaoDoCertificado::esquecer(Empresa::principal());
         $this->actingAs($this->admin)->get(route('notas.index'))
             ->assertSee('O Portal Nacional não está emitindo')
             ->assertSee('a senha não confere');
@@ -69,7 +69,7 @@ class AvisoDoCertificadoTest extends TestCase
     {
         config(['fiscal.nacional.certificado' => null, 'fiscal.nacional.certificado_senha' => null]);
 
-        $this->assertSame(SituacaoDoCertificado::FORA_DE_USO, SituacaoDoCertificado::atual()->estado);
+        $this->assertSame(SituacaoDoCertificado::FORA_DE_USO, SituacaoDoCertificado::da(Empresa::principal())->estado);
         $this->actingAs($this->admin)->get(route('notas.index'))->assertDontSee('data-aviso-do-certificado', false);
     }
 
@@ -92,7 +92,7 @@ class AvisoDoCertificadoTest extends TestCase
         // Faltam 29: não é dia de aviso.
         Notification::fake();
         $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 30);
-        $this->artisan('nacional:avisar-certificado')->expectsOutput('Nada a avisar hoje.')->assertSuccessful();
+        $this->artisan('nacional:avisar-certificado')->expectsOutput('HelpFlux: nada a avisar hoje.')->assertSuccessful();
         Notification::assertNothingSent();
     }
 

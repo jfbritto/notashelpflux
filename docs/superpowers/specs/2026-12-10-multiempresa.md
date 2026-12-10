@@ -149,9 +149,11 @@ A migração não pode mudar nenhuma nota da HelpFlux.
 - **Teste de regressão:** para um conjunto fixo de notas, a DPS montada antes
   e depois da migração sai igual, byte a byte, antes da assinatura. O mesmo
   vale para o payload da Notaas.
-- **A sequência continua de onde parou.** `dps:producao:00001` vira
-  `dps:1:producao:00001` com o mesmo valor, na mesma migração. Um número
-  repetido daria E0014, e o reenvio poderia tomar a nota antiga pela nova.
+- **A sequência continua de onde parou.** Um número repetido daria E0014,
+  e o reenvio poderia tomar a nota antiga pela nova. Por isso o contador da
+  HelpFlux ficou com o nome de antes, `dps:<ambiente>:<série>` (fase 2):
+  renomeá-lo deixaria o código antigo, no meio de um deploy, recomeçar do
+  1. Só as outras empresas levam o id no nome.
 - João, Brunelli, as aplicações dos SaaS e o certificado ficam na empresa 1.
   As origens da HelpFlux (TreinaEdu, Hotel em Dia e as outras) são
   aplicações dela.
@@ -191,11 +193,20 @@ A migração não pode mudar nenhuma nota da HelpFlux.
      só, o da HelpFlux (`EmpresaAtual::ouPrincipal`, `Empresa::principal`);
      os perfis, que seguem no config; e a sequência da DPS, que segue
      `dps:<ambiente>:<série>`.
-2. **Perfis, certificado e sequência por empresa.** Tela da plataforma para
-   cadastrar empresa e perfis; a aba Certificado e o `nacional:testar`
-   passam a valer por empresa; os perfis da HelpFlux vão para o banco e a
-   sequência ganha a empresa, como diz a seção 4; e saem os pontos marcados
-   na fase 1.
+2. **Perfis, certificado e sequência por empresa.** Em três PRs, cada um
+   com o seu deploy:
+   - **Certificado, série e contador (feito em 10/12/2026, PRs #37 e
+     #38).** As colunas `nome` e `serie_dps` foram num deploy antes do
+     código que as lê. Cada empresa assina e conecta com o próprio A1 (o do
+     `.env` é só da HelpFlux), usa a própria série e o próprio contador, e
+     tem a própria aba, faixa e e-mail do certificado. Sem nota, a empresa
+     sai do CNPJ da chave de acesso. A Notaas ficou só para a HelpFlux,
+     como diz a seção 4. Os comandos `nacional:certificado`,
+     `nacional:testar` e `nacional:avisar-certificado` têm `--empresa`.
+     Saiu o `EmpresaAtual::ouPrincipal`.
+   - **Perfis no banco.** Antes, gabaritos também do envio para a Notaas;
+     os perfis da HelpFlux vão iguais.
+   - **Papel da plataforma e telas** para cadastrar empresa e perfis.
 3. **Piloto.** Uma segunda empresa real, primeiro na produção restrita
    (`nacional:testar` com o certificado dela), depois na produção, com as
    primeiras notas conferidas contra notas do portal, como fazemos com as da

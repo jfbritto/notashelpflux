@@ -23,10 +23,10 @@ use Illuminate\View\View;
  */
 class CertificadoController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         return view('certificado.index', [
-            'situacao' => SituacaoDoCertificado::atual(),
+            'situacao' => SituacaoDoCertificado::da($request->user()->empresa),
             'historico' => CertificadoA1::whereNotNull('substituido_em')->with('enviadoPor')->latest('id')->limit(10)->get(),
             'destinatarios' => User::where('papel', 'admin')->pluck('email'),
             'emailLigado' => ! in_array(config('mail.default'), ['log', 'array'], true),
@@ -64,10 +64,12 @@ class CertificadoController extends Controller
     }
 
     /** A mesma conferência da troca, com o certificado em uso. */
-    public function conferir(): RedirectResponse
+    public function conferir(Request $request): RedirectResponse
     {
+        $empresa = $request->user()->empresa;
+
         try {
-            $problema = ConferenciaNaSefin::conferir(Certificado::ativo());
+            $problema = ConferenciaNaSefin::conferir(Certificado::ativo($empresa), $empresa);
         } catch (CertificadoIndisponivel $e) {
             $problema = $e->getMessage();
         }

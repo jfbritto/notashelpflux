@@ -26,13 +26,14 @@ class CertificadoPedeAtencao extends Notification
     {
         $certificado = $this->situacao->certificado;
         $dias = $certificado?->diasParaVencer();
+        $da = 'O certificado A1 da '.$this->situacao->empresa->nome;
 
         $assunto = match ($this->situacao->estado) {
-            SituacaoDoCertificado::VENCIDO => 'O certificado A1 da HelpFlux venceu',
-            SituacaoDoCertificado::COM_PROBLEMA => 'O certificado A1 da HelpFlux está com problema',
+            SituacaoDoCertificado::VENCIDO => "{$da} venceu",
+            SituacaoDoCertificado::COM_PROBLEMA => "{$da} está com problema",
             SituacaoDoCertificado::VENCENDO, SituacaoDoCertificado::URGENTE => $dias === 0
-                ? 'O certificado A1 da HelpFlux vence hoje'
-                : 'O certificado A1 da HelpFlux vence em '.$dias.($dias === 1 ? ' dia' : ' dias'),
+                ? "{$da} vence hoje"
+                : "{$da} vence em ".$dias.($dias === 1 ? ' dia' : ' dias'),
             // Só pelo --testar: o certificado está em dia.
             default => 'Teste do aviso do certificado A1',
         };
@@ -40,6 +41,7 @@ class CertificadoPedeAtencao extends Notification
         $mensagem = (new MailMessage)
             ->subject($assunto)
             ->greeting('Certificado A1 do Portal Nacional')
+            ->line('Empresa: '.$this->situacao->empresa->razao_social)
             ->line($this->situacao->aviso() ?? 'Este é um teste do aviso: o certificado está em dia, e o e-mail chegou.');
 
         if ($certificado !== null) {
