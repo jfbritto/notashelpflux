@@ -15,11 +15,11 @@ use Tests\TestCase;
 /**
  * A regressão da fase 1 do multiempresa (seção 4 do desenho): o emitente
  * saiu do config/fiscal.php para a empresa nº 1, e nenhuma nota da HelpFlux
- * pode mudar. Os gabaritos em tests/fixtures/dps foram gravados com o código
+ * pode mudar. Os gabaritos em tests/Fixtures/dps foram gravados com o código
  * de antes da troca (10/12/2026), e a DPS de hoje, antes da assinatura, tem
  * de sair igual a eles, byte a byte.
  *
- * O mesmo vale para o corpo da Notaas (tests/fixtures/notaas), gravado antes
+ * O mesmo vale para o corpo da Notaas (tests/Fixtures/notaas), gravado antes
  * de os perfis saírem do config para o banco (fase 2, 10/12/2026): é o JSON
  * exato que o NotaasEmissor manda, com as mesmas opções do json_encode.
  *
@@ -123,7 +123,7 @@ class EmpresaNaDpsTest extends TestCase
 
     private function confere(string $gabarito, string $conteudo): void
     {
-        $arquivo = base_path("tests/fixtures/{$gabarito}");
+        $arquivo = base_path("tests/Fixtures/{$gabarito}");
 
         if (env('GRAVAR_GABARITOS')) {
             @mkdir(dirname($arquivo), 0755, true);
