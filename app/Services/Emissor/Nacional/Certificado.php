@@ -3,6 +3,8 @@
 namespace App\Services\Emissor\Nacional;
 
 use App\Models\CertificadoA1;
+use App\Models\Empresa;
+use App\Support\EmpresaAtual;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
@@ -42,6 +44,10 @@ final class Certificado
         $registro = self::registroEmUso();
 
         if ($registro === null) {
+            if (! self::daHelpflux()) {
+                throw new CertificadoIndisponivel('Esta empresa ainda não tem certificado A1: envie o dela na aba Certificado.');
+            }
+
             return self::doConfig();
         }
 
@@ -61,19 +67,33 @@ final class Certificado
     /** Há certificado para o Portal Nacional, da tela ou do .env (sem abrir o arquivo). */
     public static function configurado(): bool
     {
-        return self::registroEmUso() !== null || filled(config('fiscal.nacional.certificado'));
+        return self::registroEmUso() !== null || (self::daHelpflux() && filled(config('fiscal.nacional.certificado')));
     }
 
     /** O enviado pela tela que está em uso, se houver. */
     public static function registroEmUso(): ?CertificadoA1
     {
         try {
-            return CertificadoA1::emUso()->latest('id')->first();
+            // O da empresa atual, dito aqui e não deixado ao escopo: sem
+            // empresa atual (comando, fila) o escopo não filtraria, e até a
+            // fase 2 do multiempresa o certificado sem dono é o da HelpFlux.
+            return CertificadoA1::withoutGlobalScope('empresa')->emUso()
+                ->where('empresa_id', EmpresaAtual::id() ?? Empresa::PRINCIPAL)
+                ->latest('id')->first();
         } catch (QueryException) {
             // Sem banco, ou antes da migração: o nacional:testar roda assim
             // num Mac (PR #24). Aí vale o do .env.
             return null;
         }
+    }
+
+    /**
+     * O arquivo do .env é o certificado da HelpFlux, e de mais ninguém: só
+     * ela cai nele quando não há um enviado pela tela.
+     */
+    private static function daHelpflux(): bool
+    {
+        return (EmpresaAtual::id() ?? Empresa::PRINCIPAL) === Empresa::PRINCIPAL;
     }
 
     /** O registro da tela, quando ele é a origem deste certificado. */

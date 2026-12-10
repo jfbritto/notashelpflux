@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PertenceAEmpresa;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Aplicacao extends Model
 {
-    use HasFactory;
+    use HasFactory, PertenceAEmpresa;
 
     // O pluralizador do Laravel é inglês: sem isto ele procuraria "aplicacaos".
     protected $table = 'aplicacoes';

@@ -1,8 +1,11 @@
 # CLAUDE.md
 
-Emissor de NFS-e da HelpFlux (notas.helpflux.com.br). Um CNPJ só, o da
-HELPFLUX SOLUCOES EM TECNOLOGIA LTDA (Santa Maria de Jetibá-ES, Simples
-Nacional), e várias origens: a tela (nutrição e desenvolvimento, avulsas) e os
+Emissor de NFS-e da HelpFlux (notas.helpflux.com.br). Na prática um CNPJ só,
+o da HELPFLUX SOLUCOES EM TECNOLOGIA LTDA (Santa Maria de Jetibá-ES, Simples
+Nacional), que desde a fase 1 do multiempresa (10/12/2026) é a empresa nº 1
+da tabela `empresas`
+([desenho](docs/superpowers/specs/2026-12-10-multiempresa.md)). Várias
+origens: a tela (nutrição e desenvolvimento, avulsas) e os
 SaaS pela API (TreinaEdu e Hotel em Dia desde 13/10/2026). Dois caminhos até
 a prefeitura, escolhidos por `FISCAL_EMISSOR` (ou pelo admin, na emissão
 manual) e gravados em cada nota (`notas.emissor`): a Notaas, que assina por
@@ -69,6 +72,19 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   eles (o painel também).
   Usuário não se apaga (as notas guardam a autora): se desativa
   (`desativado_em`), e o `BarraUsuarioDesativado` o tira da sessão.
+- **Cada empresa só alcança o que é dela, sem ninguém lembrar.** Nota,
+  usuário, aplicação e certificado usam `PertenceAEmpresa`: toda consulta
+  filtra pela `EmpresaAtual` (a do usuário logado ou a da aplicação da API)
+  e o registro novo nasce nela. Modelo novo com dado de empresa usa o
+  trait. Sem empresa atual (fila, reconciliação, webhook, link assinado) a
+  consulta não filtra, e criar exige `EmpresaAtual::fixar` (os comandos
+  `usuario:criar` e `aplicacoes:criar` têm `--empresa`, padrão 1; no
+  tinker também). O emitente da DPS é `$nota->empresa`, nunca o
+  `config('fiscal.prestador')`, que só serve à migração e aos comandos sem
+  banco (`Empresa::principalMesmoSemBanco`). O `IsolamentoEntreEmpresasTest`
+  percorre todas as rotas com login: rota com parâmetro novo precisa ser
+  ensinada a ele. Até a fase 2, o certificado é um só, o da HelpFlux
+  (`EmpresaAtual::ouPrincipal`, `Empresa::principal`).
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
@@ -179,7 +195,9 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 
 | onde | o quê |
 |---|---|
-| `app/Services/` | `EmitirNota` (tela e API), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
+| `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
+| `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando) |
+| `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
 | `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando) |
 | `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |

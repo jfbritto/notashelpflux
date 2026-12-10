@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
@@ -69,7 +70,9 @@ class TestarNacionalCommand extends Command
             return self::FAILURE;
         }
 
-        if ($certificado->vencido() || $certificado->cnpj() !== config('fiscal.prestador.cnpj')) {
+        $empresa = Empresa::principalMesmoSemBanco();
+
+        if ($certificado->vencido() || $certificado->cnpj() !== $empresa->cnpj) {
             $this->error('O certificado não serve para emitir: confira com `php artisan nacional:certificado`.');
 
             return self::FAILURE;
@@ -93,7 +96,7 @@ class TestarNacionalCommand extends Command
         // produção tem a numeração dela, e o portal separa os ambientes.
         $numero = $this->option('so-validar') ? 999999999 : (int) now('America/Sao_Paulo')->format('ymdHis');
         $dps = AssinaturaXml::assinar(
-            (new DpsNacional)->montar($this->notaDeTeste($perfil), $serie, $numero, $sefin->tipoDeAmbiente(), now()),
+            (new DpsNacional)->montar($this->notaDeTeste($perfil, $empresa), $serie, $numero, $sefin->tipoDeAmbiente(), now()),
             'infDPS',
             $certificado,
         );
@@ -101,7 +104,7 @@ class TestarNacionalCommand extends Command
         Storage::disk('local')->put("{$pasta}/dps.xml", $dps);
 
         $erros = EsquemaNacional::erros($dps, EsquemaNacional::DPS);
-        $this->line('DPS '.DpsNacional::id($serie, $numero).' montada e assinada: '.Storage::disk('local')->path("{$pasta}/dps.xml"));
+        $this->line('DPS '.DpsNacional::id($empresa, $serie, $numero).' montada e assinada: '.Storage::disk('local')->path("{$pasta}/dps.xml"));
 
         if ($erros !== []) {
             $this->error('A DPS não passa no esquema '.DpsNacional::VERSAO.':');
@@ -164,7 +167,7 @@ class TestarNacionalCommand extends Command
     private function cancelar(SefinNacional $sefin, Certificado $certificado, string $chave, string $pasta): int
     {
         $pedido = AssinaturaXml::assinar(
-            (new PedidoDeCancelamento)->montar($chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
+            (new PedidoDeCancelamento)->montar(Empresa::principalMesmoSemBanco(), $chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
             'infPedReg',
             $certificado,
         );
@@ -185,11 +188,12 @@ class TestarNacionalCommand extends Command
     }
 
     /** Uma nota que não vai para o banco: só alimenta a DPS. */
-    private function notaDeTeste(string $perfil): Nota
+    private function notaDeTeste(string $perfil, Empresa $empresa): Nota
     {
         // forceFill e não o construtor: o fill confere as colunas da tabela
-        // no banco, e esta nota nunca vai para lá.
-        return (new Nota)->forceFill([
+        // no banco, e esta nota nunca vai para lá. A empresa vai pronta,
+        // sem consulta.
+        return (new Nota)->setRelation('empresa', $empresa)->forceFill([
             'origem' => 'manual',
             'perfil' => $perfil,
             // Mesmo na produção restrita o documento do tomador precisa
@@ -210,7 +214,7 @@ class TestarNacionalCommand extends Command
                 'tomador_bairro' => 'Centro',
                 'tomador_ibge' => (string) $this->option('ibge'),
             ]),
-            'local_prestacao_ibge' => config('fiscal.prestador.codigo_municipio'),
+            'local_prestacao_ibge' => $empresa->codigo_municipio,
             'descricao' => 'Teste de integração com o Portal Nacional, sem valor fiscal',
             'valor' => (float) $this->option('valor'),
             'competencia' => now('America/Sao_Paulo')->format('Y-m'),

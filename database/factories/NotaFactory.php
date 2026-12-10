@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -17,6 +18,9 @@ class NotaFactory extends Factory
     public function definition(): array
     {
         return [
+            // A HelpFlux, criada pela migração: o teste que precisa de outra
+            // empresa diz qual.
+            'empresa_id' => Empresa::PRINCIPAL,
             'origem' => 'manual',
             'referencia_externa' => null,
             'perfil' => 'nutricao',

@@ -5,6 +5,7 @@ namespace App\Services\Emissor\Nacional;
 use App\Models\CertificadoA1;
 use App\Models\User;
 use App\Support\Documento;
+use App\Support\EmpresaAtual;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -29,9 +30,10 @@ final class TrocarCertificado
             throw new CertificadoRecusado($e->getMessage());
         }
 
-        $prestador = (string) config('fiscal.prestador.cnpj');
+        // Até a fase 2 do multiempresa, o certificado é o da HelpFlux.
+        $prestador = EmpresaAtual::ouPrincipal()->cnpj;
         if ($novo->cnpj() !== $prestador) {
-            throw new CertificadoRecusado('Esse certificado é de "'.$novo->titular().'", e não do CNPJ da HelpFlux ('.Documento::formatar($prestador).').');
+            throw new CertificadoRecusado('Esse certificado é de "'.$novo->titular().'", e não do CNPJ da empresa ('.Documento::formatar($prestador).').');
         }
 
         $data = fn ($momento) => $momento->setTimezone('America/Sao_Paulo')->format('d/m/Y');

@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
+
+/**
+ * O emitente: um CNPJ, uma empresa (multiempresa, decisão 1). A HelpFlux é a
+ * nº 1, criada pela migração com os valores que o config/fiscal.php tinha.
+ *
+ * Notas, usuários, aplicações e certificados pertencem a uma empresa
+ * (PertenceAEmpresa), e quem usa o sistema só alcança os da própria
+ * (EmpresaAtual).
+ */
+class Empresa extends Model
+{
+    use HasFactory;
+
+    /** A HelpFlux. */
+    public const PRINCIPAL = 1;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'op_simp_nac' => 'integer',
+            'reg_ap_trib_sn' => 'integer',
+            'reg_esp_trib' => 'integer',
+        ];
+    }
+
+    /**
+     * A HelpFlux. Só para o que ainda é dela sozinha até a fase 2 (o
+     * certificado e o nacional:testar); o resto usa a empresa da nota ou de
+     * quem está usando o sistema.
+     */
+    public static function principal(): self
+    {
+        return static::findOrFail(self::PRINCIPAL);
+    }
+
+    /**
+     * A HelpFlux mesmo sem banco. Os comandos do certificado
+     * (nacional:certificado e nacional:testar) rodam num Mac sem MySQL
+     * (PR #24), e aí ela sai dos valores do config/fiscal.php, os mesmos de
+     * que a migração a criou. É o único lugar de app/ que lê `prestador`.
+     */
+    public static function principalMesmoSemBanco(): self
+    {
+        try {
+            return static::principal();
+        } catch (QueryException) {
+            return static::principalDoConfig();
+        }
+    }
+
+    /** A HelpFlux montada do config/fiscal.php, sem ir ao banco. */
+    public static function principalDoConfig(): self
+    {
+        $prestador = config('fiscal.prestador');
+
+        return (new static)->forceFill([
+            'id' => self::PRINCIPAL,
+            'cnpj' => (string) $prestador['cnpj'],
+            'razao_social' => (string) $prestador['razao_social'],
+            'codigo_municipio' => (string) $prestador['codigo_municipio'],
+            'nome_municipio' => (string) $prestador['nome_municipio'],
+            'op_simp_nac' => (int) $prestador['simples_nacional']['op_simp_nac'],
+            'reg_ap_trib_sn' => (int) $prestador['simples_nacional']['reg_ap_trib_sn'],
+            'reg_esp_trib' => (int) $prestador['simples_nacional']['reg_esp_trib'],
+        ]);
+    }
+
+    public function notas(): HasMany
+    {
+        return $this->hasMany(Nota::class);
+    }
+
+    public function usuarios(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+}

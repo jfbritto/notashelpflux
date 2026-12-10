@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Nacional;
 
+use App\Models\Empresa;
 use App\Models\User;
 use App\Notifications\CertificadoPedeAtencao;
 use App\Services\Emissor\Nacional\SituacaoDoCertificado;
@@ -40,7 +41,7 @@ class AvisoDoCertificadoTest extends TestCase
         // Um ano de validade: nada.
         $this->actingAs($this->admin)->get(route('notas.index'))->assertDontSee('data-aviso-do-certificado', false);
 
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), 20);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 20);
         SituacaoDoCertificado::esquecer();
 
         $this->actingAs($this->admin)->get(route('notas.index'))
@@ -52,7 +53,7 @@ class AvisoDoCertificadoTest extends TestCase
 
     public function test_a_semana_final_e_o_problema_ficam_em_vermelho(): void
     {
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), 5);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 5);
         SituacaoDoCertificado::esquecer();
         $this->actingAs($this->admin)->get(route('notas.index'))->assertSee('border-red-200 bg-red-50', false);
 
@@ -79,7 +80,7 @@ class AvisoDoCertificadoTest extends TestCase
         Notification::fake();
 
         // 31 dias de validade, gerado agora: faltam 30 (o primeiro aviso).
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), 31);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 31);
         $this->artisan('nacional:avisar-certificado')->assertSuccessful();
         Notification::assertSentTo($this->admin, CertificadoPedeAtencao::class, function (CertificadoPedeAtencao $aviso) {
             $email = $aviso->toMail($this->admin);
@@ -90,7 +91,7 @@ class AvisoDoCertificadoTest extends TestCase
 
         // Faltam 29: não é dia de aviso.
         Notification::fake();
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), 30);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 30);
         $this->artisan('nacional:avisar-certificado')->expectsOutput('Nada a avisar hoje.')->assertSuccessful();
         Notification::assertNothingSent();
     }
@@ -99,7 +100,7 @@ class AvisoDoCertificadoTest extends TestCase
     {
         Notification::fake();
         $emissora = User::factory()->create(['papel' => 'emissor']);
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), 8);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, 8);
 
         $this->artisan('nacional:avisar-certificado')->assertSuccessful();
 

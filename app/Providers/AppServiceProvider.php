@@ -8,6 +8,7 @@ use App\Services\Emissor\Emissor;
 use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\NacionalEmissor;
 use App\Services\Emissor\NotaasEmissor;
+use App\Support\EmpresaAtual;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -21,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Uma por requisição ou job: a empresa de quem usa o sistema agora.
+        $this->app->scoped(EmpresaAtual::class);
+
         // O emissor das notas novas, pelo FISCAL_EMISSOR. O falso é ligado em
         // teste e no E2E. Nota que já existe fala com o gateway que gravou,
         // pelo Emissores, que no modo falso resolve este binding (os testes o

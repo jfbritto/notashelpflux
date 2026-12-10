@@ -151,7 +151,7 @@ class AbaDoCertificadoTest extends TestCase
     {
         return [
             'senha errada' => [fn (self $t) => $t->pfxDeTeste('58063432000121', 400, self::SENHA_NOVA), 'a senha não confere', 'outra-senha'],
-            'outro CNPJ' => [fn (self $t) => $t->pfxDeTeste('11222333000181', 400, self::SENHA_NOVA), 'não do CNPJ da HelpFlux (58.063.432/0001-21)'],
+            'outro CNPJ' => [fn (self $t) => $t->pfxDeTeste('11222333000181', 400, self::SENHA_NOVA), 'não do CNPJ da empresa (58.063.432/0001-21)'],
             'vence antes do atual' => [fn (self $t) => $t->pfxDeTeste('58063432000121', 200, self::SENHA_NOVA), 'antes do que está em uso'],
         ];
     }

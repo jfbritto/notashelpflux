@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use App\Models\Empresa;
 use App\Services\Emissor\Nacional\DpsNacional;
 use App\Services\Emissor\Nacional\EsquemaNacional;
 use App\Services\Emissor\Nacional\SefinNacional;
@@ -35,7 +36,7 @@ trait FalaComPortalNacionalDeTeste
             ],
         ]);
 
-        $this->usarCertificadoDeTeste($cnpj ?? (string) config('fiscal.prestador.cnpj'));
+        $this->usarCertificadoDeTeste($cnpj ?? Empresa::principal()->cnpj);
     }
 
     /** Um e-CNPJ autoassinado, com o CNPJ no fim do nome comum, como os da ICP-Brasil. */

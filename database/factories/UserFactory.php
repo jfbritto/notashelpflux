@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Empresa;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +26,9 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            // A HelpFlux, criada pela migração: o teste que precisa de outra
+            // empresa diz qual.
+            'empresa_id' => Empresa::PRINCIPAL,
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),

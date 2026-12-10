@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Aplicacao;
+use App\Models\Empresa;
+use App\Support\EmpresaAtual;
 use Illuminate\Console\Command;
 
 /**
@@ -21,7 +23,8 @@ class CriarAplicacaoCommand extends Command
         {nome : rótulo, ex.: "Hotel em Dia"}
         {origem : valor de notas.origem (ver config/fiscal.php, origens)}
         {perfil : perfil de serviço fixo da aplicação (ver config/fiscal.php, perfis)}
-        {callback_url : para onde vai o retorno assinado (https)}';
+        {callback_url : para onde vai o retorno assinado (https)}
+        {--empresa=1 : id da empresa da aplicação (a HelpFlux é a 1)}';
 
     protected $description = 'Cadastra um SaaS que emite pela API e mostra a chave e o segredo uma única vez';
 
@@ -72,6 +75,16 @@ class CriarAplicacaoCommand extends Command
         $chave = bin2hex(random_bytes(32));
         $segredo = bin2hex(random_bytes(32));
 
+        if (! $empresa = Empresa::find($this->option('empresa'))) {
+            $this->error("Empresa {$this->option('empresa')} não existe.");
+
+            return self::FAILURE;
+        }
+
+        // A aplicação nasce na empresa atual (PertenceAEmpresa), e as notas
+        // dela também: um comando não tem sessão, então diz qual é.
+        EmpresaAtual::fixar($empresa->id);
+
         $aplicacao = Aplicacao::create([
             'nome' => $this->argument('nome'),
             'origem' => $origem,
@@ -81,7 +94,7 @@ class CriarAplicacaoCommand extends Command
             'segredo_callback' => $segredo,
         ]);
 
-        $this->info("Aplicação {$aplicacao->id} criada: {$aplicacao->nome} ({$origem}, perfil {$perfil}).");
+        $this->info("Aplicação {$aplicacao->id} criada: {$aplicacao->nome} ({$origem}, perfil {$perfil}), em {$empresa->razao_social}.");
         $this->newLine();
         $this->line("  chave de API (header x-api-key):        {$chave}");
         $this->line("  segredo do retorno (X-Notas-Signature): {$segredo}");

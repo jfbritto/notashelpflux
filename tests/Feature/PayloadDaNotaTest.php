@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\PayloadDaNota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,7 +24,7 @@ class PayloadDaNotaTest extends TestCase
         $payload = (new PayloadDaNota)->montar(Nota::factory()->create());
 
         $this->assertArrayNotHasKey('prestador', $payload);
-        $this->assertStringNotContainsString(config('fiscal.prestador.cnpj'), json_encode($payload));
+        $this->assertStringNotContainsString(Empresa::principal()->cnpj, json_encode($payload));
     }
 
     /**
@@ -68,7 +69,7 @@ class PayloadDaNotaTest extends TestCase
 
         $this->assertSame('3205309', $payload['servico']['localPrestacao']);
         $this->assertArrayNotHasKey('codigoMunicipio', $payload['servico']);
-        $this->assertNotSame(config('fiscal.prestador.codigo_municipio'), $payload['servico']['localPrestacao']);
+        $this->assertNotSame(Empresa::principal()->codigo_municipio, $payload['servico']['localPrestacao']);
     }
 
     public function test_a_nota_de_nutricao_leva_os_codigos_do_perfil(): void

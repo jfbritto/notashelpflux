@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Nacional;
 
+use App\Models\Empresa;
 use App\Models\User;
 use App\Services\Emissor\Nacional\SefinNacional;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,7 +50,7 @@ class ComandosNacionalTest extends TestCase
 
     public function test_certificado_perto_de_vencer_avisa(): void
     {
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, dias: 10);
 
         $this->artisan('nacional:certificado')->expectsOutputToContain('renove o certificado')->assertSuccessful();
     }
@@ -111,7 +112,7 @@ class ComandosNacionalTest extends TestCase
     public function test_o_admin_e_avisado_quando_o_certificado_vai_vencer(): void
     {
         config(['fiscal.emissor' => 'nacional']);
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, dias: 10);
 
         $this->assertStringContainsString('Envie o novo na aba Certificado', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
         $this->assertNull($this->avisoNaLista(User::factory()->create()));
@@ -121,7 +122,7 @@ class ComandosNacionalTest extends TestCase
     public function test_o_aviso_vale_com_o_portal_so_como_escolha_da_tela(): void
     {
         config(['fiscal.emissor' => 'notaas']);
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 10);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, dias: 10);
 
         $this->assertStringContainsString('Envie o novo na aba Certificado', $this->avisoNaLista(User::factory()->create(['papel' => 'admin'])));
     }

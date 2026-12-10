@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Models\User;
+use App\Support\EmpresaAtual;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -26,6 +28,9 @@ class E2ESeeder extends Seeder
         if (! app()->environment(['local', 'testing', 'e2e'])) {
             throw new \RuntimeException('E2ESeeder não roda fora de ambiente de teste.');
         }
+
+        // Tudo da HelpFlux: o seeder roda sem sessão, então diz a empresa.
+        EmpresaAtual::fixar(Empresa::PRINCIPAL);
 
         $emissora = User::updateOrCreate(
             ['email' => self::EMAIL],

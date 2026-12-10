@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Nacional;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Models\User;
 use App\Services\CancelarNota;
@@ -65,7 +66,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame(self::CHAVE_DE_TESTE, $nota->id_no_emissor);
         $this->assertSame(self::CHAVE_DE_TESTE, $nota->chave_acesso);
         $this->assertSame('7', $nota->numero);
-        $this->assertSame(DpsNacional::id('00001', 1), $nota->chave_idempotencia);
+        $this->assertSame(DpsNacional::id(Empresa::principal(), '00001', 1), $nota->chave_idempotencia);
         $this->assertSame($this->nfseDeTeste(), Storage::disk('local')->get("nfse/{$nota->id}.xml"));
         // O DANFSe sai do XML, aqui: a API do ADN está suspensa (NT 008), e
         // nenhuma rota dele existe nesta Sefin simulada.
@@ -132,8 +133,8 @@ class NacionalEmissorTest extends TestCase
         $primeira = $this->emitir();
         $segunda = $this->emitir();
 
-        $this->assertSame(DpsNacional::id('00001', 1), $primeira->chave_idempotencia);
-        $this->assertSame(DpsNacional::id('00001', 2), $segunda->chave_idempotencia);
+        $this->assertSame(DpsNacional::id(Empresa::principal(), '00001', 1), $primeira->chave_idempotencia);
+        $this->assertSame(DpsNacional::id(Empresa::principal(), '00001', 2), $segunda->chave_idempotencia);
         $this->assertSame('8', $segunda->numero);
     }
 
@@ -169,7 +170,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame(DpsNacional::RESERVA, $nota->leiaute);
         $this->assertSame(self::CHAVE_DE_TESTE, $nota->id_no_emissor);
         // A DPS recusada gastou o nº 1; a do 1.01 é a nº 2.
-        $this->assertSame(DpsNacional::id('00001', 2), $nota->chave_idempotencia);
+        $this->assertSame(DpsNacional::id(Empresa::principal(), '00001', 2), $nota->chave_idempotencia);
         $this->assertStringContainsString('versao="1.01"', $nota->corpo_enviado);
         Http::assertSent(fn (Request $r) => str_contains($r->url(), self::SEFIN_101.'/nfse')
             && SefinNacional::descompactar($r['dpsXmlGZipB64']) === $nota->corpo_enviado);
@@ -232,7 +233,7 @@ class NacionalEmissorTest extends TestCase
             'emissor' => 'nacional',
             'status' => 'erro',
             'erro' => 'E0657: Retenção em desacordo',
-            'chave_idempotencia' => DpsNacional::id('00001', 1),
+            'chave_idempotencia' => DpsNacional::id(Empresa::principal(), '00001', 1),
         ]);
         // A DPS da recusada gastou o nº 1 da série.
         Sequencia::proximo('dps:'.config('fiscal.nacional.ambiente').':'.config('fiscal.nacional.serie'));
@@ -252,7 +253,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertSame(DpsNacional::RESERVA, $nova->leiaute);
         $this->assertSame(self::CHAVE_DE_TESTE, $nova->id_no_emissor);
         // Outras DPS, nunca a da recusada: a nº 2 no 1.02, a nº 3 no 1.01.
-        $this->assertSame(DpsNacional::id('00001', 3), $nova->chave_idempotencia);
+        $this->assertSame(DpsNacional::id(Empresa::principal(), '00001', 3), $nova->chave_idempotencia);
         $this->assertSame('inv-7#recusada-'.$recusada->id, $recusada->refresh()->referencia_externa);
         $this->assertSame('erro', $recusada->status);
         Http::assertSentCount(2);
@@ -456,7 +457,7 @@ class NacionalEmissorTest extends TestCase
     {
         Http::fake();
         config(['fiscal.nacional.certificado' => '']);
-        $nota = Nota::factory()->create(['emissor' => 'nacional', 'chave_idempotencia' => DpsNacional::id('00001', 9)]);
+        $nota = Nota::factory()->create(['emissor' => 'nacional', 'chave_idempotencia' => DpsNacional::id(Empresa::principal(), '00001', 9)]);
 
         $this->assertSame(['status' => 'processando'], app(NacionalEmissor::class)->enviar($nota));
         Http::assertNothingSent();
@@ -470,7 +471,7 @@ class NacionalEmissorTest extends TestCase
         $this->assertStringContainsString('outro CNPJ', $this->emitir()->erro);
 
         // Um dia de validade, e o relógio dois dias à frente.
-        $this->usarCertificadoDeTeste((string) config('fiscal.prestador.cnpj'), dias: 1);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj, dias: 1);
         $this->travel(2)->days();
         $this->assertStringContainsString('venceu', $this->emitir()->erro);
 

@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infPedReg Id="PRE32045592258063432000121000000000007926120187578805101101"><tpAmb>1</tpAmb><verAplic>notashelpflux-1</verAplic><dhEvento>2026-12-10T11:59:00-03:00</dhEvento><CNPJAutor>58063432000121</CNPJAutor><chNFSe>32045592258063432000121000000000007926120187578805</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>9</cMotivo><xMotivo>Serviço cobrado em duplicidade</xMotivo></e101101></infPedReg></pedRegEvento>

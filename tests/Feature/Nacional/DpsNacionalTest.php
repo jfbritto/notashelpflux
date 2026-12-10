@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Nacional;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
@@ -33,8 +34,8 @@ class DpsNacionalTest extends TestCase
     /** O id da DPS reproduz o da NFS-e real nº 32 (série 01608 da Notaas, DPS 5). */
     public function test_o_id_da_dps_segue_a_regra_de_formacao(): void
     {
-        $this->assertSame('DPS320455925806343200012101608000000000000005', DpsNacional::id('01608', 5));
-        $this->assertSame('DPS320455925806343200012100001000000000000123', DpsNacional::id('1', 123));
+        $this->assertSame('DPS320455925806343200012101608000000000000005', DpsNacional::id(Empresa::principal(), '01608', 5));
+        $this->assertSame('DPS320455925806343200012100001000000000000123', DpsNacional::id(Empresa::principal(), '1', 123));
     }
 
     public function test_a_dps_de_software_assinada_passa_no_esquema_oficial(): void
@@ -152,7 +153,7 @@ class DpsNacionalTest extends TestCase
     public function test_o_pedido_de_cancelamento_do_1_01_passa_no_esquema_dele(): void
     {
         $pedido = AssinaturaXml::assinar(
-            (new PedidoDeCancelamento)->montar(self::CHAVE_DE_TESTE, 'Valor cobrado em duplicidade', 2, now(), DpsNacional::RESERVA),
+            (new PedidoDeCancelamento)->montar(Empresa::principal(), self::CHAVE_DE_TESTE, 'Valor cobrado em duplicidade', 2, now(), DpsNacional::RESERVA),
             'infPedReg',
             Certificado::doConfig(),
         );
@@ -218,7 +219,7 @@ class DpsNacionalTest extends TestCase
     public function test_o_pedido_de_cancelamento_assinado_passa_no_esquema_oficial(): void
     {
         $pedido = AssinaturaXml::assinar(
-            (new PedidoDeCancelamento)->montar(self::CHAVE_DE_TESTE, 'Valor cobrado em duplicidade', 2, now()),
+            (new PedidoDeCancelamento)->montar(Empresa::principal(), self::CHAVE_DE_TESTE, 'Valor cobrado em duplicidade', 2, now()),
             'infPedReg',
             Certificado::doConfig(),
         );
