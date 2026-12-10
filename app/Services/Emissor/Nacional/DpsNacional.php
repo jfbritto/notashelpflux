@@ -4,6 +4,7 @@ namespace App\Services\Emissor\Nacional;
 
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Support\Documento;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -21,7 +22,7 @@ use DOMElement;
  * município parametrizou recusa a nota; no 1.01 ela é só um alerta.
  *
  * É o equivalente do PayloadDaNota para o Portal Nacional, montado a partir
- * do mesmo perfil de config/fiscal.php. As regras do Anexo I que pesam aqui
+ * do mesmo perfil da empresa (Perfil). As regras do Anexo I que pesam aqui
  * estão na spec (docs/superpowers/specs/2026-12-09-...); as que já custaram
  * alguma coisa estão no método que as aplica.
  */
@@ -186,17 +187,16 @@ final class DpsNacional
         }
     }
 
-    /** @param  array<string, mixed>  $perfil */
-    private function servico(DOMElement $inf, Nota $nota, array $perfil, bool $reserva): void
+    private function servico(DOMElement $inf, Nota $nota, Perfil $perfil, bool $reserva): void
     {
         $servico = $this->filho($inf, 'serv');
         $this->filho($this->filho($servico, 'locPrest'), 'cLocPrestacao', (string) $nota->local_prestacao_ibge);
 
         $codigo = $this->filho($servico, 'cServ');
-        $this->filho($codigo, 'cTribNac', $perfil['codigo_tributacao_nacional']);
+        $this->filho($codigo, 'cTribNac', $perfil->codigo_tributacao_nacional);
         // Só dígitos (TSCodNBS). Obrigatório quando vai o grupo IBS/CBS
         // (E0322). No 1.02 vem antes da descrição; no 1.01, depois.
-        $nbs = isset($perfil['nbs']) ? preg_replace('/\D/', '', $perfil['nbs']) : null;
+        $nbs = $perfil->nbsSemPontos();
         if ($nbs !== null && ! $reserva) {
             $this->filho($codigo, 'cNBS', $nbs);
         }
@@ -228,18 +228,16 @@ final class DpsNacional
 
     /**
      * O grupo da reforma (IBS/CBS), com a tupla do perfil, copiada de nota
-     * real do mesmo serviço (config/fiscal.php). Perfil sem a tupla não manda
+     * real do mesmo serviço (Perfil). Perfil sem a tupla não manda
      * o grupo: o Simples está dispensado de destacar IBS/CBS em 2026.
      *
      * No 1.01 o grupo ainda leva a finalidade e o destinatário, e a tupla vai
      * dentro de `gIBSCBS`: é o desenho da NFS-e nº 56 (Notaas, 10/11/2026),
      * aceita pela Sefin.
-     *
-     * @param  array<string, mixed>  $perfil
      */
-    private function ibsCbs(DOMElement $inf, array $perfil, bool $reserva): void
+    private function ibsCbs(DOMElement $inf, Perfil $perfil, bool $reserva): void
     {
-        if (empty($perfil['ibscbs'])) {
+        if (! $perfil->temIbsCbs()) {
             return;
         }
 
@@ -251,7 +249,7 @@ final class DpsNacional
             $this->filho($grupo, 'finNFSe', '0');
         }
         $this->filho($grupo, 'indFinal', '0');
-        $this->filho($grupo, 'cIndOp', $perfil['ibscbs']['indicador_operacao']);
+        $this->filho($grupo, 'cIndOp', $perfil->ibscbs_indicador_operacao);
         if ($reserva) {
             $this->filho($grupo, 'indDest', '0');
         }
@@ -259,8 +257,8 @@ final class DpsNacional
         if ($reserva) {
             $tributacao = $this->filho($tributacao, 'gIBSCBS');
         }
-        $this->filho($tributacao, 'CST', $perfil['ibscbs']['cst']);
-        $this->filho($tributacao, 'cClassTrib', $perfil['ibscbs']['classificacao_tributaria']);
+        $this->filho($tributacao, 'CST', $perfil->ibscbs_cst);
+        $this->filho($tributacao, 'cClassTrib', $perfil->ibscbs_classificacao_tributaria);
     }
 
     /**

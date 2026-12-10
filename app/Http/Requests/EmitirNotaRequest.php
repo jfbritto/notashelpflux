@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Empresa;
+use App\Models\Perfil;
 use App\Rules\ValidCpfCnpj;
 use App\Services\Emissor\Emissores;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,7 +14,7 @@ use Illuminate\Validation\Rule;
  *
  * Repare no que NÃO está aqui: perfil de serviço, código de tributação, item
  * da lista, alíquota. Nada disso vem do formulário. São dados fiscais que
- * saem de `config/fiscal.php`, e aceitá-los do navegador seria deixar a nota
+ * saem do perfil da empresa (Perfil), e aceitá-los do navegador seria deixar a nota
  * ser emitida com o código que o cliente digitasse.
  */
 class EmitirNotaRequest extends FormRequest
@@ -47,11 +48,11 @@ class EmitirNotaRequest extends FormRequest
         // (Emissores::paraNovaNota), o que contrariaria a escolha.
         // Outra empresa só tem o portal (Emissores::gatewayDesejado).
         $exigeEndereco = Rule::requiredIf(fn () => ($this->input('emissor') === 'nacional' || $this->user()->empresa_id !== Empresa::PRINCIPAL)
-            && (bool) config('fiscal.perfis.'.$this->input('perfil').'.exige_endereco_do_tomador'));
+            && (bool) Perfil::daEmpresa($this->user()->empresa_id, (string) $this->input('perfil'))?->exige_endereco_do_tomador);
 
         return [
-            // O formulário escolhe ENTRE os perfis definidos no servidor, e
-            // nunca os códigos em si. Perfil desconhecido é recusado aqui, e
+            // O formulário escolhe ENTRE os perfis da empresa, e nunca os
+            // códigos em si. Perfil desconhecido é recusado aqui, e
             // perfil que só sai automático (licenciamento de SaaS) também:
             // emitir à mão o que a cobrança já emite é nota em duplicidade.
             'perfil' => ['required', Rule::in($this->perfisManuais())],
@@ -82,7 +83,7 @@ class EmitirNotaRequest extends FormRequest
 
             // Por onde a nota sai, entre os gateways disponíveis. Vazio segue
             // o FISCAL_EMISSOR. Não é código fiscal: a tributação continua
-            // saindo de config/fiscal.php pelo perfil.
+            // saindo do perfil.
             'emissor' => ['nullable', Rule::in(array_keys(Emissores::disponiveis($this->user()->empresa)))],
 
             // O identificador do formulário aberto, contra o clique duplo.
@@ -98,10 +99,7 @@ class EmitirNotaRequest extends FormRequest
      */
     private function perfisManuais(): array
     {
-        return collect(config('fiscal.perfis'))
-            ->filter(fn ($perfil) => $perfil['manual'] ?? true)
-            ->keys()
-            ->all();
+        return Perfil::where('empresa_id', $this->user()->empresa_id)->manuais()->pluck('chave')->all();
     }
 
     public function messages(): array

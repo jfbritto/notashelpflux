@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\CertificadoIndisponivel;
@@ -14,6 +15,7 @@ use App\Services\Emissor\Nacional\NfseRecebida;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
 use App\Services\Emissor\Nacional\SefinNacional;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -30,9 +32,10 @@ use Throwable;
  *   php artisan nacional:testar --cancelar=<chave> só cancela uma nota de teste
  *
  * O ambiente é fixo, e não o de NACIONAL_AMBIENTE: este comando não tem
- * caminho para a produção. Não toca o banco, e os arquivos
- * ficam em storage/app/private/nacional-teste para comparar com o DANFSe de
- * uma nota do portal (pdftotext -layout).
+ * caminho para a produção. Não grava nada no banco, nem nota nem
+ * numeração; o perfil sai dele. Os arquivos ficam em
+ * storage/app/private/nacional-teste para comparar com o DANFSe de uma nota
+ * do portal (pdftotext -layout).
  */
 class TestarNacionalCommand extends Command
 {
@@ -40,7 +43,7 @@ class TestarNacionalCommand extends Command
 
     protected $signature = 'nacional:testar
         {--empresa=1 : id da empresa emitente}
-        {--perfil=software : perfil fiscal de config/fiscal.php}
+        {--perfil=software : chave do perfil de serviço da empresa (tabela perfis; precisa do banco)}
         {--valor=1.00 : valor do serviço}
         {--cnpj=00000000000191 : CNPJ do tomador; precisa existir na Receita (regra 258)}
         {--cpf= : CPF do tomador, no lugar do CNPJ (precisa existir na Receita, regra 264)}
@@ -55,14 +58,6 @@ class TestarNacionalCommand extends Command
 
     public function handle(): int
     {
-        $perfil = (string) $this->option('perfil');
-
-        if (! array_key_exists($perfil, (array) config('fiscal.perfis'))) {
-            $this->error("Perfil desconhecido: {$perfil}. Use um de: ".implode(', ', array_keys((array) config('fiscal.perfis'))).'.');
-
-            return self::FAILURE;
-        }
-
         $empresa = Empresa::doComando((int) $this->option('empresa'));
 
         try {
@@ -90,6 +85,27 @@ class TestarNacionalCommand extends Command
                 return self::FAILURE;
             }
         }
+
+        // O perfil é da empresa e mora no banco (fase 2 do multiempresa,
+        // 10/12/2026): sem o MySQL, a emissão de teste não sai mais. O
+        // cancelamento, acima, não precisa de perfil.
+        $perfil = (string) $this->option('perfil');
+
+        try {
+            $registro = Perfil::daEmpresa($empresa->id, $perfil);
+            $chaves = Perfil::withoutGlobalScope('empresa')->where('empresa_id', $empresa->id)->naOrdem()->pluck('chave');
+        } catch (QueryException) {
+            $this->error('O perfil sai do banco, que não respondeu: rode com o MySQL no ar ou no servidor.');
+
+            return self::FAILURE;
+        }
+
+        if ($registro === null) {
+            $this->error("Perfil desconhecido: {$perfil}. Use um de: ".($chaves->implode(', ') ?: 'nenhum, a empresa ainda não tem perfil').'.');
+
+            return self::FAILURE;
+        }
+
         $serie = $empresa->serie_dps;
         // O número da DPS na produção restrita vem do relógio, e não da
         // Sequencia: o Mac e o servidor testam com o mesmo CNPJ e a mesma
@@ -195,6 +211,8 @@ class TestarNacionalCommand extends Command
         // no banco, e esta nota nunca vai para lá. A empresa vai pronta,
         // sem consulta.
         return (new Nota)->setRelation('empresa', $empresa)->forceFill([
+            // O perfil da DPS sai da empresa da nota (Nota::perfilDeServico).
+            'empresa_id' => $empresa->id,
             'origem' => 'manual',
             'perfil' => $perfil,
             // Mesmo na produção restrita o documento do tomador precisa

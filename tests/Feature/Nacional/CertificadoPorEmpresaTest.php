@@ -5,6 +5,7 @@ namespace Tests\Feature\Nacional;
 use App\Models\CertificadoA1;
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Models\User;
 use App\Notifications\CertificadoPedeAtencao;
 use App\Services\CancelarNota;
@@ -68,6 +69,9 @@ class CertificadoPorEmpresaTest extends TestCase
             'serie_dps' => '00002',
         ]);
         $this->masterDaQuintavale = User::factory()->create(['papel' => 'admin', 'empresa_id' => $this->quintavale->id]);
+        foreach (['software', 'desenvolvimento', 'nutricao'] as $chave) {
+            Perfil::factory()->create(['empresa_id' => $this->quintavale->id, 'chave' => $chave]);
+        }
     }
 
     protected function tearDown(): void

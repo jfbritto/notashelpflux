@@ -98,17 +98,18 @@ class Nota extends Model
     }
 
     /**
-     * Os códigos fiscais que esta nota usou.
+     * O perfil de serviço da nota, na empresa dela, com os códigos de hoje.
+     * O que já foi enviado não depende dele: o corpo de cada envio fica
+     * gravado em `corpo_enviado`, e o reenvio manda esse.
      *
      * O nome é diferente da coluna `perfil` de propósito: um método `perfil()`
      * convivendo com o atributo `perfil` confunde a leitura e faz o Eloquent
      * tentar resolver relação quando o modelo não está hidratado.
-     *
-     * @return array<string, mixed>
      */
-    public function perfilDeServico(): array
+    public function perfilDeServico(): Perfil
     {
-        return config("fiscal.perfis.{$this->perfil}");
+        return Perfil::daEmpresa((int) $this->empresa_id, (string) $this->perfil)
+            ?? throw new \LogicException("A empresa {$this->empresa_id} não tem o perfil {$this->perfil} da nota {$this->id}.");
     }
 
     /**

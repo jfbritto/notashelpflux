@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Aplicacao;
 use App\Models\Empresa;
+use App\Models\Perfil;
 use App\Support\EmpresaAtual;
 use Illuminate\Console\Command;
 
@@ -22,7 +23,7 @@ class CriarAplicacaoCommand extends Command
     protected $signature = 'aplicacoes:criar
         {nome : rótulo, ex.: "Hotel em Dia"}
         {origem : valor de notas.origem (ver config/fiscal.php, origens)}
-        {perfil : perfil de serviço fixo da aplicação (ver config/fiscal.php, perfis)}
+        {perfil : chave do perfil de serviço fixo da aplicação, entre os da empresa (tabela perfis)}
         {callback_url : para onde vai o retorno assinado (https)}
         {--empresa=1 : id da empresa da aplicação (a HelpFlux é a 1)}';
 
@@ -46,10 +47,17 @@ class CriarAplicacaoCommand extends Command
             return self::FAILURE;
         }
 
-        $dadosDoPerfil = config("fiscal.perfis.{$perfil}");
+        if (! $empresa = Empresa::find($this->option('empresa'))) {
+            $this->error("Empresa {$this->option('empresa')} não existe.");
 
-        if (! is_array($dadosDoPerfil)) {
-            $this->error("Perfil inválido: {$perfil}. Use um de: ".implode(', ', array_keys(config('fiscal.perfis'))).'.');
+            return self::FAILURE;
+        }
+
+        // O perfil vale dentro da empresa da aplicação: a chave `software`
+        // de outra empresa tem os códigos dela.
+        if (! $dadosDoPerfil = Perfil::daEmpresa($empresa->id, $perfil)) {
+            $chaves = Perfil::withoutGlobalScope('empresa')->where('empresa_id', $empresa->id)->naOrdem()->pluck('chave');
+            $this->error("Perfil inválido: {$perfil}. Use um de: ".($chaves->implode(', ') ?: 'nenhum, a empresa ainda não tem perfil').'.');
 
             return self::FAILURE;
         }
@@ -58,7 +66,7 @@ class CriarAplicacaoCommand extends Command
         // cidade, UF e CEP, spec §5), então só consegue emitir perfil cujo
         // local da prestação padrão é o do prestador. Perfil que pede o local
         // do tomador (nutrição) é emissão da tela.
-        if (($dadosDoPerfil['local_prestacao_padrao'] ?? null) !== 'prestador') {
+        if ($dadosDoPerfil->local_prestacao_padrao !== 'prestador') {
             $this->error("O perfil {$perfil} pede o local da prestação do tomador, que a API não recebe. Ele só se emite pela tela.");
 
             return self::FAILURE;
@@ -74,12 +82,6 @@ class CriarAplicacaoCommand extends Command
 
         $chave = bin2hex(random_bytes(32));
         $segredo = bin2hex(random_bytes(32));
-
-        if (! $empresa = Empresa::find($this->option('empresa'))) {
-            $this->error("Empresa {$this->option('empresa')} não existe.");
-
-            return self::FAILURE;
-        }
 
         // A aplicação nasce na empresa atual (PertenceAEmpresa), e as notas
         // dela também: um comando não tem sessão, então diz qual é.

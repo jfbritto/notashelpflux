@@ -2,7 +2,9 @@
 
 namespace App\Services\Emissor\Nacional;
 
+use App\Models\Perfil;
 use App\Services\ConsultaCadastral;
+use App\Services\Emissor\Emissores;
 
 /**
  * O endereço do tomador que o Portal Nacional exige no software e no
@@ -27,7 +29,8 @@ class EnderecoDoTomador
     /** @param  array<string, mixed>  $dados  colunas da nota */
     public static function exigido(array $dados): bool
     {
-        return (bool) config('fiscal.perfis.'.($dados['perfil'] ?? '').'.exige_endereco_do_tomador');
+        return (bool) Perfil::daEmpresa(Emissores::empresaDa($dados), (string) ($dados['perfil'] ?? ''))
+            ?->exige_endereco_do_tomador;
     }
 
     /** @param  array<string, mixed>  $dados */

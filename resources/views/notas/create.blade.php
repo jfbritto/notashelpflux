@@ -6,15 +6,17 @@
 
     @php
         $inicial = [
-            'perfil' => old('perfil', $modelo->perfil ?? 'nutricao'),
+            // A HelpFlux abre na nutrição, como sempre abriu; outra empresa,
+            // no primeiro perfil dela.
+            'perfil' => old('perfil', $modelo->perfil ?? ($perfis->has('nutricao') ? 'nutricao' : $perfis->keys()->first())),
             // O que cada perfil sugere: o texto do serviço e onde ele foi
             // prestado. Atendimento acontece onde o cliente está;
             // desenvolvimento sai do estabelecimento da empresa.
-            'perfis' => collect($perfis)->map(fn ($p) => [
-                'rotulo' => $p['rotulo'],
-                'descricao' => $p['descricao_padrao'],
-                'localNoPrestador' => $p['local_prestacao_padrao'] === 'prestador',
-                'exigeEndereco' => (bool) ($p['exige_endereco_do_tomador'] ?? false),
+            'perfis' => $perfis->map(fn ($p) => [
+                'rotulo' => $p->rotulo,
+                'descricao' => $p->descricao_padrao,
+                'localNoPrestador' => $p->local_prestacao_padrao === 'prestador',
+                'exigeEndereco' => $p->exige_endereco_do_tomador,
             ]),
             // Só com mais de um gateway para escolher (admin); senão a nota
             // segue o FISCAL_EMISSOR e o campo nem vai no formulário.
@@ -61,7 +63,7 @@
                             <button type="button" @click="mudarPerfil('{{ $chave }}')"
                                     :class="perfil === '{{ $chave }}' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-600 hover:border-gray-300'"
                                     class="rounded-lg border px-4 py-3 text-left text-sm font-medium transition">
-                                {{ $dados['rotulo'] }}
+                                {{ $dados->rotulo }}
                             </button>
                         @endforeach
                     </div>

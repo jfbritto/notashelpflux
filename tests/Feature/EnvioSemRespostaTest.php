@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Aplicacao;
+use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Models\User;
 use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\NotaasEmissor;
@@ -130,7 +132,7 @@ class EnvioSemRespostaTest extends TestCase
         $this->assertSame(['status' => 'processando'], $this->notaas()->enviar($this->semResposta()));
     }
 
-    /** O reenvio manda o corpo do primeiro envio, mesmo que o perfil mude no config. */
+    /** O reenvio manda o corpo do primeiro envio, mesmo que o perfil mude no meio. */
     public function test_o_reenvio_repete_o_corpo_do_primeiro_envio(): void
     {
         Http::fake(['*/emitir' => Http::sequence()
@@ -140,7 +142,7 @@ class EnvioSemRespostaTest extends TestCase
         $emissor = $this->notaas();
 
         $emissor->enviar($nota);
-        config(['fiscal.perfis.nutricao.ibscbs.cst' => '999']);
+        Perfil::daEmpresa(Empresa::PRINCIPAL, 'nutricao')->update(['ibscbs_cst' => '999']);
         $emissor->enviar($nota->fresh());
 
         $corpos = Http::recorded()->map(fn ($par) => $par[0]->body())->all();

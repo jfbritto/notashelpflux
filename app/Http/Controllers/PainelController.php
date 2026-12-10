@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Perfil;
 use App\Services\ResumoDasNotas;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -29,13 +30,15 @@ class PainelController extends Controller
         $atual = CarbonImmutable::now(ResumoDasNotas::FUSO)->startOfMonth();
         $mes = $this->mesPedido($request->query('mes'), $atual);
         $dados = $resumo->montar($request->user(), $mes);
+        $perfis = Perfil::naOrdem()->get()->keyBy('chave');
 
         return view('painel.index', [
             'r' => $dados,
             'mesAnterior' => $mes->subMonth(),
             'mesSeguinte' => $mes->lt($atual) ? $mes->addMonth() : null,
             'escala' => self::escala(max(array_column($dados['meses'], 'total') ?: [0])),
-            'cores' => self::cores(),
+            'perfis' => $perfis,
+            'cores' => self::cores($perfis->keys()->all()),
             'ehAdmin' => $request->user()->ehAdmin(),
         ]);
     }
@@ -46,15 +49,16 @@ class PainelController extends Controller
     }
 
     /**
-     * A cor de cada serviço, pela posição dele em config/fiscal.php: segue o
-     * serviço, e não o ranking do mês, para não repintar quando os números
-     * mudam.
+     * A cor de cada serviço, pela posição dele entre os perfis da empresa (a
+     * ordem do cadastro): segue o serviço, e não o ranking do mês, para não
+     * repintar quando os números mudam.
      *
+     * @param  list<string>  $perfis  as chaves, na ordem do cadastro
      * @return array<string, string>
      */
-    public static function cores(): array
+    public static function cores(array $perfis): array
     {
-        return collect(array_keys(config('fiscal.perfis')))
+        return collect($perfis)
             ->values()
             ->mapWithKeys(fn (string $perfil, int $posicao) => [$perfil => self::PALETA[$posicao] ?? '#9ca3af'])
             ->all();

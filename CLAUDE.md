@@ -22,11 +22,18 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
 - **Teste que emite nota de verdade é problema fiscal, não bug.** O emissor
   falso (`FISCAL_EMISSOR=fake`) é forçado no `phpunit.xml`, no CI e no E2E, com
   `NOTAAS_API_KEY` vazia. Nenhum caminho novo pode depender de chave real.
-- **Código fiscal só sai de [config/fiscal.php](config/fiscal.php).** Nunca do
-  formulário nem do corpo da API: a tela escolhe entre perfis, e a API recebe
-  origem e perfil do cadastro da aplicação (`aplicacoes`).
+- **Código fiscal só sai do perfil da empresa** (tabela `perfis`,
+  [Perfil](app/Models/Perfil.php)). Nunca do formulário nem do corpo da API:
+  a tela escolhe entre os perfis da empresa, e a API recebe origem e perfil
+  do cadastro da aplicação (`aplicacoes`). A chave do perfil (`software`)
+  vale dentro da empresa; `Perfil::daEmpresa` e `Nota::perfilDeServico`
+  nunca caem no da HelpFlux. Os três da HelpFlux vieram do
+  `config/fiscal.php` em 10/12/2026 com os mesmos valores, e os gabaritos
+  (`tests/Fixtures/dps` e `tests/Fixtures/notaas`, no `EmpresaNaDpsTest`)
+  seguram as notas dela iguais.
 - **A tupla IBS/CBS de um perfil só entra copiada de uma nota real** emitida no
-  portal para o mesmo serviço. Cada serviço tem a sua: software e
+  portal para o mesmo serviço e o mesmo prestador, e a nota vai na
+  `procedencia` do perfil. Cada serviço tem a sua: software e
   desenvolvimento usam `000 / 000001 / 100501`, a nutrição usa
   `200 / 200029 / 030101`. Perfil novo fica sem o grupo até haver nota real.
 - **A `aliquota` do perfil é o ISS (2,01%).** Os 6,00% do Simples Nacional são
@@ -65,7 +72,8 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   e só da HelpFlux (outra empresa sem o dela não emite). Os testes geram um
   autoassinado na hora (`Tests\Concerns\FalaComPortalNacionalDeTeste`), com
   `Http::preventStrayRequests`; o `nacional:testar` só alcança a produção
-  restrita.
+  restrita e, desde que os perfis foram para o banco, precisa do MySQL
+  (o `nacional:certificado` não).
 - **O que cada usuário alcança sai de `Nota::visivelPara`** (escopo da
   consulta) e do Gate `gerir-nota`, que usa a mesma regra: o master
   (`papel = admin`, "Master" na tela) vê tudo; o emissor só as notas manuais
@@ -74,7 +82,7 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   Usuário não se apaga (as notas guardam a autora): se desativa
   (`desativado_em`), e o `BarraUsuarioDesativado` o tira da sessão.
 - **Cada empresa só alcança o que é dela, sem ninguém lembrar.** Nota,
-  usuário, aplicação e certificado usam `PertenceAEmpresa`: toda consulta
+  usuário, aplicação, certificado e perfil usam `PertenceAEmpresa`: toda consulta
   filtra pela `EmpresaAtual` (a do usuário logado ou a da aplicação da API)
   e o registro novo nasce nela. Modelo novo com dado de empresa usa o
   trait. Sem empresa atual (fila, reconciliação, webhook, link assinado) a
@@ -86,7 +94,7 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   percorre todas as rotas com login: rota com parâmetro novo precisa ser
   ensinada a ele. Desde a fase 2 também são da empresa o certificado A1
   (a aba, o aviso e o e-mail de cada uma vão só aos masters dela), a série
-  da DPS (`empresas.serie_dps`) e o contador; sem nota (consulta pela
+  da DPS (`empresas.serie_dps`), o contador e os perfis; sem nota (consulta pela
   chave), a empresa sai do CNPJ da chave (`ChaveDeAcesso::cnpj`). A Notaas
   é só da HelpFlux: a conta é dela e o prestador não vai no corpo, então a
   nota de outra empresa sairia lá com o CNPJ da HelpFlux. Fora dela,
@@ -205,7 +213,7 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 
 | onde | o quê |
 |---|---|
-| `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
+| `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1`, `Perfil` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
 | `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando) |
 | `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |

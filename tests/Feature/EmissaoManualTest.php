@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Models\User;
 use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\PayloadDaNota;
@@ -115,8 +117,8 @@ class EmissaoManualTest extends TestCase
      */
     public function test_desenvolvimento_sugere_o_municipio_do_prestador(): void
     {
-        $this->assertSame('prestador', config('fiscal.perfis.desenvolvimento.local_prestacao_padrao'));
-        $this->assertSame('tomador', config('fiscal.perfis.nutricao.local_prestacao_padrao'));
+        $this->assertSame('prestador', Perfil::daEmpresa(Empresa::PRINCIPAL, 'desenvolvimento')->local_prestacao_padrao);
+        $this->assertSame('tomador', Perfil::daEmpresa(Empresa::PRINCIPAL, 'nutricao')->local_prestacao_padrao);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Http\Resources\NotaResource;
 use App\Models\Aplicacao;
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Services\EmitirNota;
 use App\Support\Documento;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +34,8 @@ class NotaApiController extends Controller
     {
         $aplicacao = $this->aplicacao($request);
         $dados = $request->validated();
-        $perfil = config("fiscal.perfis.{$aplicacao->perfil}");
+        $perfil = Perfil::daEmpresa($aplicacao->empresa_id, $aplicacao->perfil)
+            ?? throw new \LogicException("A aplicação {$aplicacao->id} tem o perfil {$aplicacao->perfil}, que a empresa dela não tem.");
         $endereco = $dados['tomador']['endereco'];
 
         // O mesmo caminho da tela (EmitirNota), inclusive na idempotência.
@@ -58,7 +60,7 @@ class NotaApiController extends Controller
 
             ...$this->localDaPrestacao($perfil, $aplicacao->empresa),
 
-            'descricao' => $dados['descricao'] ?? $perfil['descricao_padrao'],
+            'descricao' => $dados['descricao'] ?? $perfil->descricao_padrao,
             'valor' => $dados['valor'],
             'competencia' => $dados['competencia'] ?? now()->format('Y-m'),
             // Nota de API não tem pessoa por trás; a origem já diz quem foi.
@@ -107,12 +109,11 @@ class NotaApiController extends Controller
      * aqui com outro perfil é configuração mudada por fora, e emitir com um
      * local inventado seria pior do que falhar alto.
      *
-     * @param  array<string, mixed>  $perfil
      * @return array{local_prestacao_ibge: string, local_prestacao_nome: string}
      */
-    private function localDaPrestacao(array $perfil, Empresa $empresa): array
+    private function localDaPrestacao(Perfil $perfil, Empresa $empresa): array
     {
-        if (($perfil['local_prestacao_padrao'] ?? null) !== 'prestador') {
+        if ($perfil->local_prestacao_padrao !== 'prestador') {
             throw new \LogicException('Perfil de aplicação com local da prestação do tomador: a API não sabe emiti-lo.');
         }
 
