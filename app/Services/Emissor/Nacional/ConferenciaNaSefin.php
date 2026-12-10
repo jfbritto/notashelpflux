@@ -9,8 +9,9 @@ use Illuminate\Support\Str;
  * O certificado aceito pela Sefin, conferido sem emitir nada.
  *
  * Pergunta por uma DPS que não existe (`GET /dps/{id}`, a mesma consulta do
- * reenvio). Toda chamada à Sefin passa pelo TLS mútuo: qualquer resposta da
- * aplicação (404, 400) quer dizer que o certificado foi aceito na conexão.
+ * reenvio; a resposta esperada é 404). Toda chamada à Sefin passa pelo TLS
+ * mútuo: qualquer resposta da aplicação quer dizer que o certificado foi
+ * aceito na conexão.
  * 401 e 403 são recusa do certificado. Sem resposta não se sabe, e a troca
  * não acontece: o certificado que está em uso continua.
  *

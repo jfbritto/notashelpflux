@@ -33,10 +33,19 @@ class SefinNacional
         ]));
     }
 
-    /** GET /dps/{id}: a chave da NFS-e que a DPS gerou (404: não gerou). */
+    /**
+     * GET /dps/{id}: a chave da NFS-e que a DPS gerou (404, E2404: não gerou).
+     *
+     * O caminho leva só os 42 números do id, sem o "DPS" do atributo Id
+     * (E2400, "O ID da DPS deve conter 42 números"), nos dois ambientes.
+     * Descoberto em 10/12/2026, conferindo a primeira nota real (nº 78): com
+     * o prefixo, todo reenvio parava em processando sem nunca achar a nota.
+     */
     public function consultarDps(string $idDps): Response
     {
-        return $this->chamar('sefin', fn (PendingRequest $http) => $http->get('/dps/'.$idDps));
+        $numeros = preg_replace('/^DPS/', '', $idDps);
+
+        return $this->chamar('sefin', fn (PendingRequest $http) => $http->get('/dps/'.$numeros));
     }
 
     /** GET /nfse/{chave}: a NFS-e. */
