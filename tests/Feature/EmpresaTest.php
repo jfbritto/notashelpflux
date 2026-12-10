@@ -29,8 +29,11 @@ class EmpresaTest extends TestCase
         $this->assertSame('3204559', $helpflux->codigo_municipio);
         $this->assertSame('Santa Maria de Jetibá', $helpflux->nome_municipio);
         $this->assertSame([3, 1, 0], [$helpflux->op_simp_nac, $helpflux->reg_ap_trib_sn, $helpflux->reg_esp_trib]);
+        // Fase 2: o nome de exibição e a série da DPS (a de NACIONAL_SERIE).
+        $this->assertSame('HelpFlux', $helpflux->nome);
+        $this->assertSame('00001', $helpflux->serie_dps);
         // A montada do config, para os comandos sem banco, é a mesma.
-        $campos = ['id', 'cnpj', 'razao_social', 'codigo_municipio', 'nome_municipio', 'op_simp_nac', 'reg_ap_trib_sn', 'reg_esp_trib'];
+        $campos = ['id', 'nome', 'cnpj', 'razao_social', 'codigo_municipio', 'nome_municipio', 'op_simp_nac', 'reg_ap_trib_sn', 'reg_esp_trib', 'serie_dps'];
         $this->assertSame($helpflux->only($campos), Empresa::principalDoConfig()->only($campos));
     }
 

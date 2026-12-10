@@ -17,6 +17,7 @@ class EmpresaFactory extends Factory
     public function definition(): array
     {
         return [
+            'nome' => 'Velunora',
             'cnpj' => '11444777000161',
             'razao_social' => 'VELUNORA SERVICOS LTDA',
             'codigo_municipio' => '3205309',
@@ -24,6 +25,7 @@ class EmpresaFactory extends Factory
             'op_simp_nac' => 3,
             'reg_ap_trib_sn' => 1,
             'reg_esp_trib' => 0,
+            'serie_dps' => '00001',
         ];
     }
 }
