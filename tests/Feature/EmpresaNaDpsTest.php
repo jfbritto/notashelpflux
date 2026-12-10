@@ -6,6 +6,7 @@ use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\DpsNacional;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
+use App\Services\Emissor\PayloadDaNota;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,9 +15,13 @@ use Tests\TestCase;
 /**
  * A regressão da fase 1 do multiempresa (seção 4 do desenho): o emitente
  * saiu do config/fiscal.php para a empresa nº 1, e nenhuma nota da HelpFlux
- * pode mudar. Os gabaritos em tests/fixtures/dps foram gravados com o código
+ * pode mudar. Os gabaritos em tests/Fixtures/dps foram gravados com o código
  * de antes da troca (10/12/2026), e a DPS de hoje, antes da assinatura, tem
  * de sair igual a eles, byte a byte.
+ *
+ * O mesmo vale para o corpo da Notaas (tests/Fixtures/notaas), gravado antes
+ * de os perfis saírem do config para o banco (fase 2, 10/12/2026): é o JSON
+ * exato que o NotaasEmissor manda, com as mesmas opções do json_encode.
  *
  * Para gravar de novo (só se a DPS mudar de propósito, com o porquê no
  * commit): GRAVAR_GABARITOS=1 php artisan test --filter=EmpresaNaDpsTest
@@ -55,6 +60,29 @@ class EmpresaNaDpsTest extends TestCase
         ];
     }
 
+    /** @return array<string, array{0: array<string, mixed>}> */
+    public static function corposDaNotaas(): array
+    {
+        return array_map(fn (array $caso) => [$caso[0]], array_filter(
+            self::notas(),
+            fn (string $caso) => ! str_ends_with($caso, '1.01'),
+            ARRAY_FILTER_USE_KEY,
+        ));
+    }
+
+    #[DataProvider('corposDaNotaas')]
+    public function test_o_corpo_da_notaas_da_helpflux_nao_muda(array $atributos): void
+    {
+        $nota = Nota::factory()->create($atributos + ['competencia' => '2026-12']);
+
+        $corpo = json_encode(
+            app(PayloadDaNota::class)->montar($nota),
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+        );
+
+        $this->confere('notaas/'.$this->nomeDoGabarito(str_replace(' no 1.02', '', $this->dataName())).'.json', $corpo);
+    }
+
     #[DataProvider('notas')]
     public function test_a_dps_da_helpflux_nao_muda(array $atributos, string $leiaute): void
     {
@@ -63,7 +91,7 @@ class EmpresaNaDpsTest extends TestCase
 
         $xml = app(DpsNacional::class)->montar($nota, '00001', 7, 1, now(), $leiaute);
 
-        $this->confere($this->nomeDoGabarito($this->dataName()), $xml);
+        $this->confere('dps/'.$this->nomeDoGabarito($this->dataName()).'.xml', $xml);
     }
 
     /** @return array<string, array{0: string}> */
@@ -80,7 +108,7 @@ class EmpresaNaDpsTest extends TestCase
             self::CHAVE, 'Serviço cobrado em duplicidade', 1, CarbonImmutable::parse(self::AGORA, DpsNacional::FUSO), $leiaute
         );
 
-        $this->confere("cancelamento-{$leiaute}", $xml);
+        $this->confere("dps/cancelamento-{$leiaute}.xml", $xml);
     }
 
     public function test_o_id_da_dps_da_helpflux_nao_muda(): void
@@ -93,17 +121,17 @@ class EmpresaNaDpsTest extends TestCase
         return strtr(mb_strtolower($caso), [' ' => '-', 'ç' => 'c', 'ã' => 'a', '.' => '']);
     }
 
-    private function confere(string $nome, string $xml): void
+    private function confere(string $gabarito, string $conteudo): void
     {
-        $arquivo = base_path("tests/fixtures/dps/{$nome}.xml");
+        $arquivo = base_path("tests/Fixtures/{$gabarito}");
 
         if (env('GRAVAR_GABARITOS')) {
             @mkdir(dirname($arquivo), 0755, true);
-            file_put_contents($arquivo, $xml);
-            $this->markTestIncomplete("Gabarito gravado: {$nome}");
+            file_put_contents($arquivo, $conteudo);
+            $this->markTestIncomplete("Gabarito gravado: {$gabarito}");
         }
 
         $this->assertFileExists($arquivo);
-        $this->assertSame(file_get_contents($arquivo), $xml);
+        $this->assertSame(file_get_contents($arquivo), $conteudo);
     }
 }
