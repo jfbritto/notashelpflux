@@ -78,9 +78,10 @@ pedido da nota recusada; no multiempresa, a lista do que ele copia ganha o
    cadastro do perfil é uma tela da plataforma, não do cliente, e confere o
    `cTribNac` contra os serviços do município
    (`GET /parametrizacao/{município}/{competência}/servicos`, que em
-   10/12/2026 trouxe 333 serviços para Santa Maria de Jetibá). Quando
-   implementado, a regra "Código fiscal só sai de config/fiscal.php" do
-   CLAUDE.md passa a dizer "do perfil da empresa".
+   10/12/2026 trouxe 333 serviços para Santa Maria de Jetibá). Os perfis
+   foram para o banco em 10/12/2026 (PRs #39 e #40), e a regra do CLAUDE.md
+   passou a dizer "do perfil da empresa"; a tela e a conferência do
+   `cTribNac` são do PR seguinte.
 5. **Regime tributário: só Simples Nacional ME/EPP na primeira versão.** A
    DPS de hoje foi montada e validada para ele (`opSimpNac` 3, sem `pAliq`
    com ISS não retido, E0625). MEI e os regimes normais mudam campos e
@@ -188,7 +189,7 @@ A migração não pode mudar nenhuma nota da HelpFlux.
      falha quando o escopo é desligado.
    - Regressão: a DPS e o pedido de cancelamento da HelpFlux, antes da
      assinatura, saem iguais aos gabaritos gravados antes da troca
-     (`tests/fixtures/dps`, `EmpresaNaDpsTest`).
+     (`tests/Fixtures/dps`, `EmpresaNaDpsTest`).
    - Ficaram para a fase 2, marcados no código: o certificado, que segue um
      só, o da HelpFlux (`EmpresaAtual::ouPrincipal`, `Empresa::principal`);
      os perfis, que seguem no config; e a sequência da DPS, que segue
@@ -204,8 +205,14 @@ A migração não pode mudar nenhuma nota da HelpFlux.
      como diz a seção 4. Os comandos `nacional:certificado`,
      `nacional:testar` e `nacional:avisar-certificado` têm `--empresa`.
      Saiu o `EmpresaAtual::ouPrincipal`.
-   - **Perfis no banco.** Antes, gabaritos também do envio para a Notaas;
-     os perfis da HelpFlux vão iguais.
+   - **Perfis no banco (feito em 10/12/2026, PRs #39 e #40).** Antes,
+     gabaritos do corpo da Notaas (`tests/Fixtures/notaas`), ao lado dos da
+     DPS. A tabela `perfis` foi num deploy antes do código, com os três da
+     HelpFlux copiados do config (conferidos campo a campo) e a
+     procedência de cada um. Depois o código passou a ler da tabela, e o
+     config perdeu os perfis; os gabaritos saíram iguais. A chave do perfil
+     vale dentro da empresa, na nota, na tela, na API e nos comandos. O
+     `nacional:testar` passou a precisar do banco.
    - **Papel da plataforma e telas** para cadastrar empresa e perfis.
 3. **Piloto.** Uma segunda empresa real, primeiro na produção restrita
    (`nacional:testar` com o certificado dela), depois na produção, com as

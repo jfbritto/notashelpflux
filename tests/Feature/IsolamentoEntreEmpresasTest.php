@@ -6,6 +6,7 @@ use App\Models\Aplicacao;
 use App\Models\CertificadoA1;
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Models\User;
 use App\Services\Emissor\EmissorFalso;
 use App\Services\Emissor\Nacional\DocumentosDaNota;
@@ -55,6 +56,13 @@ class IsolamentoEntreEmpresasTest extends TestCase
 
         $this->quintavale = Empresa::factory()->create(['nome' => 'Quintavale', 'razao_social' => 'QUINTAVALE SERVICOS LTDA']);
         $q = ['empresa_id' => $this->quintavale->id];
+        // Os perfis levam o nome no rótulo: a varredura das rotas pega o
+        // perfil de uma empresa aparecendo na tela da outra.
+        Perfil::factory()->create($q + ['rotulo' => 'Software Quintavale']);
+        Perfil::factory()->create($q + [
+            'chave' => 'nutricao', 'rotulo' => 'Nutrição Quintavale',
+            'local_prestacao_padrao' => 'tomador', 'exige_endereco_do_tomador' => false,
+        ]);
 
         $this->masterDaHelpflux = User::factory()->create(['papel' => 'admin', 'name' => 'Master Ipeazul']);
         $this->notaDaHelpflux = Nota::factory()->emitida()->create([

@@ -3,6 +3,7 @@
 namespace App\Services\Emissor;
 
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Support\Documento;
 
 /**
@@ -44,19 +45,19 @@ class PayloadDaNota
             'competencia' => $nota->competencia,
             'tomador' => $this->tomador($nota),
             'servico' => array_filter([
-                'codigo' => $perfil['codigo_tributacao_nacional'],
+                'codigo' => $perfil->codigo_tributacao_nacional,
                 // NÃO EXISTE campo para o item da LC 116 (tipo "4.10") no
                 // contrato deles: o único código de tributação é este
                 // ('codigo', o cTribNac de 6 dígitos). `item_lista_servico`
-                // segue no config só como metadado para humano — nunca foi e
+                // segue no perfil só como metadado para humano — nunca foi e
                 // não deve ser mandado no payload.
-                'nbs' => isset($perfil['nbs']) ? preg_replace('/\D/', '', $perfil['nbs']) : null,
+                'nbs' => $perfil->nbsSemPontos(),
                 'descricao' => $nota->descricao,
                 'localPrestacao' => $nota->local_prestacao_ibge,
             ], fn ($v) => $v !== null),
             'valores' => array_filter([
                 'total' => (float) $nota->valor,
-                'aliquotaIss' => (float) $perfil['aliquota'],
+                'aliquotaIss' => (float) $perfil->aliquota,
                 'issRetido' => false,
                 'ibscbs' => $this->ibscbs($perfil),
             ], fn ($v) => $v !== null),
@@ -77,24 +78,23 @@ class PayloadDaNota
      *
      * Perfil sem `ibscbs` não manda o grupo: aí vale o que estiver no painel
      * da Notaas ou a resolução automática dela, que é melhor do que um
-     * enquadramento chutado (ver config/fiscal.php).
+     * enquadramento chutado (ver Perfil).
      *
-     * @param  array<string, mixed>  $perfil
      * @return array<string, string>|null
      */
-    private function ibscbs(array $perfil): ?array
+    private function ibscbs(Perfil $perfil): ?array
     {
-        if (empty($perfil['ibscbs'])) {
+        if (! $perfil->temIbsCbs()) {
             return null;
         }
 
         return array_filter([
-            'cst' => $perfil['ibscbs']['cst'],
-            'classificacaoTributaria' => $perfil['ibscbs']['classificacao_tributaria'],
-            'indicadorOperacao' => $perfil['ibscbs']['indicador_operacao'],
+            'cst' => $perfil->ibscbs_cst,
+            'classificacaoTributaria' => $perfil->ibscbs_classificacao_tributaria,
+            'indicadorOperacao' => $perfil->ibscbs_indicador_operacao,
             // Só dígitos, como o `servico.nbs`: a API recusou a forma
             // pontuada na primeira emissão real (14/08/2026).
-            'nbs' => isset($perfil['nbs']) ? preg_replace('/\D/', '', $perfil['nbs']) : null,
+            'nbs' => $perfil->nbsSemPontos(),
         ], fn ($v) => $v !== null);
     }
 

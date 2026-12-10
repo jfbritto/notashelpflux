@@ -66,7 +66,7 @@
                         class="rounded-lg border-gray-300 text-sm focus:border-emerald-500 focus:ring-emerald-500">
                     <option value="">Todos os serviços</option>
                     @foreach($perfis as $chave => $dados)
-                        <option value="{{ $chave }}" @selected(request('perfil') === $chave)>{{ $dados['rotulo'] }}</option>
+                        <option value="{{ $chave }}" @selected(request('perfil') === $chave)>{{ $dados->rotulo }}</option>
                     @endforeach
                 </select>
 
@@ -137,7 +137,7 @@
                                         </p>
                                     </td>
                                     <td class="px-6 py-4">
-                                        <p class="text-xs font-medium text-gray-700">{{ $perfis[$nota->perfil]['rotulo'] ?? ucfirst($nota->perfil) }}</p>
+                                        <p class="text-xs font-medium text-gray-700">{{ $perfis->get($nota->perfil)?->rotulo ?? ucfirst($nota->perfil) }}</p>
                                         @php
                                             [$rotuloOrigem, $corOrigem, $estiloOrigem, $iconeOrigem] = $origens[$nota->origem] ?? [ucfirst($nota->origem), $cinza, null, null];
                                             // Quem emitiu: só existe pra nota manual (a de API não tem um

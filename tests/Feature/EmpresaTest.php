@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Aplicacao;
 use App\Models\Empresa;
+use App\Models\Perfil;
 use App\Models\User;
 use App\Notifications\CertificadoPedeAtencao;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,6 +55,7 @@ class EmpresaTest extends TestCase
     public function test_os_comandos_criam_usuario_e_aplicacao_na_empresa_dita(): void
     {
         $outra = Empresa::factory()->create();
+        Perfil::factory()->create(['empresa_id' => $outra->id]);
 
         $this->artisan('usuario:criar', ['nome' => 'Pessoa Velunora', 'email' => 'pessoa@velunora.test', '--empresa' => $outra->id])
             ->assertSuccessful();

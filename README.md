@@ -54,7 +54,9 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   ainda não há cadastro de outra empresa
   ([desenho](docs/superpowers/specs/2026-12-10-multiempresa.md)). Na fase
   2 (10/12/2026), o certificado A1, a série e o contador da DPS passaram a
-  ser de cada empresa, e a Notaas ficou só para a HelpFlux.
+  ser de cada empresa, a Notaas ficou só para a HelpFlux, e os perfis de
+  serviço saíram do `config/fiscal.php` para o banco (tabela `perfis`, um
+  conjunto por empresa), com os da HelpFlux iguais.
 
 - **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
   (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado

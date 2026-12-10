@@ -4,10 +4,9 @@
         $nomeDoMes = fn ($m) => Painel::nomeDoMes($m);
         $mesEAno = fn ($m) => Painel::mesEAno($m);
         $abreviado = fn ($m) => mb_substr(Painel::nomeDoMes($m), 0, 3);
-        $perfis = config('fiscal.perfis');
         // Na legenda, no balão e na tabela, só os serviços que aparecem nos 12
         // meses: a emissora da nutrição não precisa ver "software" vazio.
-        $perfisNoGrafico = array_filter($perfis, fn ($chave) => collect($r['meses'])->contains(fn ($m) => ($m['por_perfil'][$chave] ?? 0) > 0), ARRAY_FILTER_USE_KEY);
+        $perfisNoGrafico = $perfis->filter(fn ($perfil, $chave) => collect($r['meses'])->contains(fn ($m) => ($m['por_perfil'][$chave] ?? 0) > 0));
         $origens = config('fiscal.origens');
         $mes = $r['mes'];
         $porcento = fn (float $v) => number_format($v, 1, ',', '.').'%';
@@ -133,7 +132,7 @@
                     </div>
                     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600" aria-label="Legenda">
                         @foreach($perfisNoGrafico as $chave => $perfil)
-                            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background-color: {{ $cores[$chave] }}"></span>{{ $perfil['rotulo'] }}</li>
+                            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background-color: {{ $cores[$chave] }}"></span>{{ $perfil->rotulo }}</li>
                         @endforeach
                     </ul>
                 </div>
@@ -153,7 +152,7 @@
                             @foreach($r['meses'] as $i => $m)
                                 @php
                                     $escolhido = $m['mes']->equalTo($mes);
-                                    $presentes = array_values(array_filter(array_keys($perfis), fn ($p) => ($m['por_perfil'][$p] ?? 0) > 0));
+                                    $presentes = $perfis->keys()->filter(fn ($p) => ($m['por_perfil'][$p] ?? 0) > 0)->values()->all();
                                     $ultimo = end($presentes);
                                     $lado = $i < 2 ? 'left-0' : ($i > count($r['meses']) - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2');
                                 @endphp
@@ -174,7 +173,7 @@
                                         <ul class="mt-2 space-y-1">
                                             @foreach($perfisNoGrafico as $chave => $perfil)
                                                 <li class="flex items-center justify-between gap-3">
-                                                    <span class="inline-flex items-center gap-1.5 text-gray-500"><span class="h-0.5 w-3 rounded-full" style="background-color: {{ $cores[$chave] }}"></span>{{ $perfil['rotulo'] }}</span>
+                                                    <span class="inline-flex items-center gap-1.5 text-gray-500"><span class="h-0.5 w-3 rounded-full" style="background-color: {{ $cores[$chave] }}"></span>{{ $perfil->rotulo }}</span>
                                                     <span class="font-medium text-gray-800"><x-valor :centavos="$m['por_perfil'][$chave] ?? 0" /></span>
                                                 </li>
                                             @endforeach
@@ -201,7 +200,7 @@
                                     <tr>
                                         <th class="py-2 pr-4 text-left font-medium">Mês</th>
                                         @foreach($perfisNoGrafico as $perfil)
-                                            <th class="py-2 pr-4 text-right font-medium">{{ $perfil['rotulo'] }}</th>
+                                            <th class="py-2 pr-4 text-right font-medium">{{ $perfil->rotulo }}</th>
                                         @endforeach
                                         <th class="py-2 pr-4 text-right font-medium">Total</th>
                                         <th class="py-2 text-right font-medium">Notas</th>
@@ -211,7 +210,7 @@
                                     @foreach(array_reverse($r['meses']) as $m)
                                         <tr>
                                             <td class="py-1.5 pr-4 text-gray-600">{{ $mesEAno($m['mes']) }}</td>
-                                            @foreach(array_keys($perfisNoGrafico) as $chave)
+                                            @foreach($perfisNoGrafico->keys() as $chave)
                                                 <td class="py-1.5 pr-4 text-right text-gray-700"><x-valor :centavos="$m['por_perfil'][$chave] ?? 0" /></td>
                                             @endforeach
                                             <td class="py-1.5 pr-4 text-right font-medium text-gray-900"><x-valor :centavos="$m['total']" /></td>
@@ -236,7 +235,7 @@
                         @php $parte = $r['emitido'] ? $soma['valor'] / $r['emitido'] * 100 : 0; @endphp
                         <div class="mt-4">
                             <div class="flex items-baseline justify-between gap-3 text-sm">
-                                <span class="inline-flex items-center gap-2 text-gray-700"><span class="h-2.5 w-2.5 rounded-sm" style="background-color: {{ $cores[$chave] ?? '#9ca3af' }}"></span>{{ $perfis[$chave]['rotulo'] ?? $chave }}</span>
+                                <span class="inline-flex items-center gap-2 text-gray-700"><span class="h-2.5 w-2.5 rounded-sm" style="background-color: {{ $cores[$chave] ?? '#9ca3af' }}"></span>{{ $perfis->get($chave)?->rotulo ?? $chave }}</span>
                                 <span class="font-medium text-gray-900"><x-valor :centavos="$soma['valor']" /></span>
                             </div>
                             <div class="mt-1.5 h-2 rounded-full bg-gray-100">

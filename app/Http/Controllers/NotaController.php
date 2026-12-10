@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\EmitirNotaRequest;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Services\CancelarNota;
 use App\Services\Emissor\Emissores;
 use App\Services\EmitirDeNovo;
@@ -36,15 +37,15 @@ class NotaController extends Controller
      */
     public function index(Request $request): View
     {
-        $perfis = config('fiscal.perfis');
+        $perfis = Perfil::naOrdem()->get()->keyBy('chave');
 
         $notas = Nota::query()
             ->with('autora')
             ->visivelPara($request->user())
-            // Filtros de valor fechado: chave de perfil que não existe no
-            // config e origem fora da lista são simplesmente ignoradas.
+            // Filtros de valor fechado: chave de perfil que a empresa não tem
+            // e origem fora da lista são simplesmente ignoradas.
             ->when(
-                $request->filled('perfil') && isset($perfis[$request->query('perfil')]),
+                $request->filled('perfil') && $perfis->has($request->query('perfil')),
                 fn ($q) => $q->where('perfil', $request->query('perfil')),
             )
             ->when(
@@ -157,7 +158,7 @@ class NotaController extends Controller
         // Só os perfis que se emitem à mão. O licenciamento de SaaS sai
         // sozinho a cada cobrança; deixá-lo aqui convidaria a emitir de novo,
         // na mão, uma nota que já saiu.
-        $perfis = collect(config('fiscal.perfis'))->filter(fn ($p) => $p['manual'] ?? true);
+        $perfis = Perfil::naOrdem()->manuais()->get()->keyBy('chave');
 
         // Por onde emitir: só o admin escolhe, e só quando há mais de um
         // gateway disponível (o Portal Nacional precisa do certificado). A
@@ -196,8 +197,8 @@ class NotaController extends Controller
             // da API (o índice único de origem e referência) e não emite outra
             // nota. Antes de 08/12/2026 era nula, e o clique duplo emitia duas.
             'referencia_externa' => $envio ? 'tela-'.$envio : null,
-            // O perfil vem do formulário, mas só pode ser um dos definidos em
-            // config/fiscal.php (a validação recusa o resto). Os códigos de
+            // O perfil vem do formulário, mas só pode ser um dos perfis da
+            // empresa (a validação recusa o resto). Os códigos de
             // tributação continuam saindo do servidor, nunca do navegador.
             'competencia' => now()->format('Y-m'),
             'tomador_documento' => Documento::limpar($dados['tomador_documento']),

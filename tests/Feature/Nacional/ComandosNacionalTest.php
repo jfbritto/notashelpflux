@@ -55,6 +55,18 @@ class ComandosNacionalTest extends TestCase
         $this->artisan('nacional:certificado')->expectsOutputToContain('renove o certificado')->assertSuccessful();
     }
 
+    /** O perfil é o da empresa, no banco (fase 2 do multiempresa). */
+    public function test_perfil_que_a_empresa_nao_tem_falha_antes_de_montar_a_dps(): void
+    {
+        Http::fake();
+
+        $this->artisan('nacional:testar', ['--so-validar' => true, '--perfil' => 'consultoria'])
+            ->expectsOutputToContain('Perfil desconhecido: consultoria. Use um de: software, desenvolvimento, nutricao.')
+            ->assertFailed();
+
+        Http::assertNothingSent();
+    }
+
     public function test_so_validar_nao_envia_nem_gasta_numero(): void
     {
         Http::fake();

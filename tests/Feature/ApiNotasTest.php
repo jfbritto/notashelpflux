@@ -130,7 +130,7 @@ class ApiNotasTest extends TestCase
         $this->assertSame('ES', $nota->tomador_uf);
         $this->assertSame('Sala 2', $nota->tomador_complemento);
         // Sem descrição e sem competência no corpo: o padrão do perfil e o mês corrente.
-        $this->assertSame(config('fiscal.perfis.software.descricao_padrao'), $nota->descricao);
+        $this->assertSame('Licenciamento de uso de software', $nota->descricao);
         $this->assertSame(now()->format('Y-m'), $nota->competencia);
         $this->assertNull($nota->criada_por);
     }

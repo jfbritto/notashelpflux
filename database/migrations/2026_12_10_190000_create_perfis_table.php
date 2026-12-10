@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Schema;
  * Os três perfis da HelpFlux entram com os valores do config de hoje,
  * copiados aqui, e não lidos de lá: o config vai perder os perfis, e esta
  * migração precisa continuar criando o banco dos testes do mesmo jeito. O
- * PerfisNoBancoTest confere a cópia campo a campo enquanto o config ainda
- * tem os perfis.
+ * PR #39 conferiu a cópia campo a campo contra o config (PerfisNoBancoTest
+ * daquela versão), e os gabaritos do EmpresaNaDpsTest seguram as notas.
  *
  * Vai num deploy antes do código que lê a tabela: entre o git reset e o
  * migrate o código novo roda sobre o banco antigo (deploy-notas.sh). O

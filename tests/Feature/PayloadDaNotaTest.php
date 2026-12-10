@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Empresa;
 use App\Models\Nota;
+use App\Models\Perfil;
 use App\Services\Emissor\PayloadDaNota;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -108,12 +109,12 @@ class PayloadDaNotaTest extends TestCase
      * Hoje os três perfis cadastrados têm NBS (todos confirmados contra nota
      * real). O comportamento de omitir o campo quando não há NBS continua
      * existindo no código para o dia em que um perfil novo não tiver um
-     * mapeamento de NBS, por isso o teste força esse caso via config em vez
+     * mapeamento de NBS, por isso o teste força esse caso no perfil em vez
      * de depender de um perfil real ficar sem NBS.
      */
     public function test_perfil_sem_nbs_nao_manda_o_campo(): void
     {
-        config(['fiscal.perfis.software.nbs' => null]);
+        Perfil::daEmpresa(Empresa::PRINCIPAL, 'software')->update(['nbs' => null]);
 
         $servico = (new PayloadDaNota)->montar(Nota::factory()->create(['perfil' => 'software']))['servico'];
 
@@ -184,7 +185,9 @@ class PayloadDaNotaTest extends TestCase
      */
     public function test_perfil_sem_ibscbs_conferido_nao_manda_o_grupo(): void
     {
-        config(['fiscal.perfis.novo' => array_diff_key(config('fiscal.perfis.nutricao'), ['ibscbs' => true])]);
+        Perfil::daEmpresa(Empresa::PRINCIPAL, 'nutricao')->replicate()->fill([
+            'chave' => 'novo', 'ibscbs_cst' => null, 'ibscbs_classificacao_tributaria' => null, 'ibscbs_indicador_operacao' => null,
+        ])->save();
 
         $valores = (new PayloadDaNota)->montar(Nota::factory()->create(['perfil' => 'novo']))['valores'];
 

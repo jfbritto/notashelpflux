@@ -156,11 +156,11 @@ class PainelTest extends TestCase
         $this->actingAs($this->brunelli)->get(route('painel'))
             ->assertOk()
             ->assertSee('R$ 350,00')
-            ->assertSee(config('fiscal.perfis.nutricao.rotulo'))
+            ->assertSee('Atendimento nutricional')
             ->assertDontSee('R$ 1.150,00')
             ->assertDontSee('Cliente do Master')
             // Nem na legenda: o serviço que ela não emitiu não aparece.
-            ->assertDontSee(config('fiscal.perfis.software.rotulo'))
+            ->assertDontSee('Licenciamento de software')
             ->assertDontSee('data-por-origem', false);
     }
 
