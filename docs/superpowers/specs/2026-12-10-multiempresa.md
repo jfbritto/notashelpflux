@@ -1,0 +1,204 @@
+# Multiempresa: o emissor para outras empresas
+
+> 10/12/2026. Desenho, nada implementado. Complementa a
+> [spec principal](2026-08-11-notas-helpflux-design.md) e a do
+> [Portal Nacional](2026-12-09-emissao-direta-portal-nacional.md): o que elas
+> dizem sobre a nota, os gateways e a API continua valendo para cada empresa.
+> As decisões marcadas como **em aberto** são do João.
+
+## 1. Por quê
+
+Em 10/12/2026 o João decidiu preparar o emissor para vender. Hoje ele tem
+um emitente só, a HELPFLUX SOLUCOES EM TECNOLOGIA LTDA: o CNPJ, os códigos
+fiscais e o certificado estão amarrados a ela. Vender significa que cada
+cliente emite as notas do próprio CNPJ, pela tela e pela API, com os próprios
+usuários, sem enxergar nada dos outros.
+
+O objetivo da primeira versão é estreito de propósito: **prestadores de
+serviço do Simples Nacional (ME/EPP), em municípios conveniados ao Ambiente
+Nacional, emitindo pelo Portal Nacional**. É exatamente o caso que a HelpFlux
+já valida em produção. Cada passo além disso (MEI, lucro presumido, outro
+gateway) traz regras novas da DPS e fica para depois (seção 8).
+
+## 2. O que hoje é de um CNPJ só
+
+| onde | o que guarda | no multiempresa |
+|---|---|---|
+| `config/fiscal.php`, `prestador` | CNPJ, município, situação no Simples | colunas da empresa |
+| `config/fiscal.php`, `perfis` | códigos do serviço, NBS, tupla IBS/CBS, alíquota, se exige o endereço do tomador | perfis da empresa, no banco |
+| `config/fiscal.php`, `origens` | a tela e os SaaS da HelpFlux | a tela e as aplicações de cada empresa |
+| `certificados_a1` | um certificado ativo | um ativo por empresa |
+| `sequencias` (`dps:<ambiente>:<série>`) | o número da DPS | um contador por empresa |
+| `aplicacoes` | as chaves da API | cada aplicação pertence a uma empresa |
+| `users` (`papel`) | master e emissor | usuário de uma empresa, mais o papel da plataforma |
+| `config/fiscal.php`, `notaas` | uma conta da Notaas | só da HelpFlux (decisão 3) |
+
+O `prestador` é lido em 9 arquivos de `app/` (o `DpsNacional`, o
+`PedidoDeCancelamento`, a troca do certificado, os controllers da tela e da
+API, entre outros), e os `perfis` em 8 arquivos de `app/` e na view do
+painel. Todos
+passam a ler da empresa da nota ou do usuário.
+
+O que já funciona por nota e não muda: o gateway gravado (`notas.emissor`), o
+`FecharNota` e seus destinos, a idempotência do reenvio, os documentos em
+`storage/app/private/nfse/{id}` servidos por link assinado e o DANFSe gerado
+do XML (os dados do emitente saem do próprio XML).
+
+## 3. Decisões
+
+1. **A empresa é o emitente: um CNPJ, uma empresa.** Filial com outro CNPJ é
+   outra empresa. A HelpFlux vira a empresa nº 1 (seção 4).
+2. **Um banco só, com `empresa_id`.** Entra em `notas`, `users`,
+   `aplicacoes`, `certificados_a1` e na tabela nova de perfis; o nome da
+   sequência ganha a empresa (`dps:<empresa>:<ambiente>:<série>`). Banco por
+   cliente daria isolamento mais forte, mas multiplica migração, backup e
+   deploy numa VPS que já divide espaço com os outros apps, com deploy manual.
+   O risco do banco único é uma consulta esquecida mostrar a nota de outra
+   empresa; a resposta está na decisão 9.
+3. **Cliente emite só pelo Portal Nacional.** A conta da Notaas é da
+   HelpFlux, e o prestador fica configurado do lado dela, não vai no corpo
+   (E0120). Usar a Notaas para clientes exigiria cadastrar cada um lá e
+   pagar o plano dela; pela Sefin não há custo por nota. A HelpFlux mantém a Notaas como reserva enquanto quiser.
+   Pré-requisito do cliente: o município dele aderiu ao Ambiente Nacional.
+   Isso se confere na hora do cadastro em
+   `GET https://adn.nfse.gov.br/parametrizacao/{município}/convenio` (com o
+   certificado; responde `aderenteAmbienteNacional` e
+   `aderenteEmissorNacional`, conferido em 10/12/2026 para 3204559).
+4. **Perfis por empresa, no banco, cadastrados pela HelpFlux a partir de uma
+   nota real do cliente.** A regra de hoje continua, com outro endereço: o
+   código fiscal nunca sai do formulário de emissão nem do corpo da API, sai
+   do perfil; e a tupla IBS/CBS de um perfil só entra copiada de uma nota
+   real emitida no portal para o mesmo serviço e o mesmo prestador. O
+   cadastro do perfil é uma tela da plataforma, não do cliente, e confere o
+   `cTribNac` contra os serviços do município
+   (`GET /parametrizacao/{município}/{competência}/servicos`, que em
+   10/12/2026 trouxe 333 serviços para Santa Maria de Jetibá). Quando
+   implementado, a regra "Código fiscal só sai de config/fiscal.php" do
+   CLAUDE.md passa a dizer "do perfil da empresa".
+5. **Regime tributário: só Simples Nacional ME/EPP na primeira versão.** A
+   DPS de hoje foi montada e validada para ele (`opSimpNac` 3, sem `pAliq`
+   com ISS não retido, E0625). MEI e os regimes normais mudam campos e
+   regras, e cada um precisa de nota real antes de entrar.
+6. **Retenção do ISS pela parametrização do município.** O `tpRetISSQN`
+   hoje é fixo em "não retido", e isso já não vale nem para a HelpFlux (seção
+   5, fase 0). Cada município cadastra no sistema nacional quem deve reter
+   (`GET /parametrizacao/{município}/{competência}/retencoes`, com
+   serviços, tipos de retenção e exceções por tipo de tomador). No
+   multiempresa isso vira regra geral: antes de montar a DPS, ler a
+   parametrização do município de incidência (com cache por competência) e
+   decidir a retenção por ela e pelo tomador. Como essa decisão tem efeito
+   fiscal e no valor que o prestador recebe, o comportamento é confirmado
+   com o contador antes de ir para o código.
+7. **Papéis.** Dentro da empresa, os dois de hoje: master (tudo da empresa,
+   inclusive certificado e usuários) e emissor (só as notas que emitiu). Acima
+   delas, o papel da plataforma, da equipe da HelpFlux: cadastra empresas e
+   perfis e dá suporte. **Em aberto:** se a plataforma vê as notas do
+   cliente. A proposta é que não veja por padrão, com um "entrar como" que o
+   master do cliente autoriza e que fica registrado.
+8. **Certificado por empresa, enviado pelo master do cliente** pela aba
+   Certificado que já existe. O `TrocarCertificado` já confere o CNPJ do
+   certificado; passa a conferir contra o CNPJ da empresa. Ficam cifrados
+   como hoje. Todos os certificados dependerem de uma chave só é um risco que
+   cresce com o número de clientes; a proposta é uma chave própria para
+   eles, separada do `APP_KEY`, com um comando de rotação.
+9. **O isolamento não depende de lembrar.** Os modelos com `empresa_id`
+   ganham um escopo global que filtra pela empresa do usuário ou da
+   aplicação autenticada; o `Nota::visivelPara` e o Gate `gerir-nota`
+   continuam por cima, para o emissor. Um teste percorre todas as rotas da
+   tela e da API com duas empresas e confere que nenhuma resposta traz dado
+   da outra. O comando e o job que rodam sem usuário (reconciliação, avisos)
+   dizem a empresa de forma explícita.
+10. **Série da DPS por empresa, perguntada no cadastro.** O id da DPS já
+    leva o CNPJ, então empresas diferentes não colidem. O cuidado é o
+    cliente que já emite por outro sistema na mesma série: a mesma DPS duas
+    vezes dá E0014. O cadastro pergunta qual série ele usa e escolhe outra
+    da faixa de aplicativo próprio (00001 a 49999).
+11. **A API dos clientes é a mesma.** O contrato da spec principal não muda;
+    a aplicação autenticada diz a empresa, e a unicidade passa a ser
+    `(empresa_id, origem, referencia_externa)`.
+12. **Cadastro assistido na primeira versão.** A HelpFlux cadastra a
+    empresa, confere o convênio do município, monta os perfis a partir de
+    notas reais do cliente e acompanha as primeiras emissões. O
+    autoatendimento esbarra na decisão 4: perfil sem nota real é palpite
+    fiscal.
+
+## 4. A HelpFlux como empresa nº 1
+
+A migração não pode mudar nenhuma nota da HelpFlux.
+
+- A empresa nº 1 nasce com os valores de hoje do `config/fiscal.php`, e os
+  três perfis vão para o banco com os mesmos valores.
+- **Teste de regressão:** para um conjunto fixo de notas, a DPS montada antes
+  e depois da migração sai igual, byte a byte, antes da assinatura. O mesmo
+  vale para o payload da Notaas.
+- **A sequência continua de onde parou.** `dps:producao:00001` vira
+  `dps:1:producao:00001` com o mesmo valor, na mesma migração. Um número
+  repetido daria E0014, e o reenvio poderia tomar a nota antiga pela nova.
+- João, Brunelli, as aplicações dos SaaS e o certificado ficam na empresa 1.
+  As origens da HelpFlux (TreinaEdu, Hotel em Dia e as outras) são
+  aplicações dela.
+- A Notaas continua só para a empresa 1.
+
+## 5. Fases
+
+0. **Retenção do ISS (já necessária para a HelpFlux).** Em 10/12/2026 a
+   Sefin recusou uma nota do TreinaEdu para uma empresa (E0657). A
+   parametrização de Santa Maria de Jetibá, vigente desde 01/08/2026, exige
+   retenção pelo tomador nos 333 serviços do município quando o tomador tem
+   CNPJ, inclusive com prestador do Simples. Depende da resposta do contador
+   (decisão 6) e não espera o multiempresa.
+1. **A empresa como entidade.** Tabela `empresas`, `empresa_id` nas tabelas,
+   escopos e a migração da seção 4. Nada muda na tela; a suíte e o teste de
+   regressão provam.
+2. **Perfis, certificado e sequência por empresa.** Tela da plataforma para
+   cadastrar empresa e perfis; a aba Certificado e o `nacional:testar`
+   passam a valer por empresa.
+3. **Piloto.** Uma segunda empresa real, primeiro na produção restrita
+   (`nacional:testar` com o certificado dela), depois na produção, com as
+   primeiras notas conferidas contra notas do portal, como fazemos com as da
+   HelpFlux.
+4. **Venda.** Cobrança pela conta Stripe da HelpFlux (com metadata `app`
+   própria; ler `~/Projetos/stripe-helpflux/README.md` antes), termos de
+   uso, contrato de tratamento de dados e a página de venda.
+
+## 6. Riscos
+
+- **Vazamento entre empresas.** É o risco que derruba o produto. Resposta:
+  decisão 9, e revisão de segurança antes do piloto.
+- **Nota errada de cliente.** O erro fiscal é do cliente, mas o nome é o
+  nosso. Resposta: perfil só de nota real, primeiras notas conferidas e
+  termos claros sobre responsabilidade.
+- **Município novo, regra nova.** Cada município tem alíquotas, retenções e
+  regimes especiais próprios, e o E0657 mostrou que a parametrização pode
+  mudar o resultado de uma nota que antes passava. Resposta: ler a
+  parametrização antes de emitir (decisão 6) e tratar município novo como
+  etapa de homologação no cadastro.
+- **Certificados de terceiros guardados aqui.** Resposta: decisão 8, e
+  nunca em log, no git ou no chat, como já é a regra.
+- **Dados pessoais dos clientes dos clientes.** O sistema passa a tratar
+  CPF, endereço e e-mail de tomadores em nome de outras empresas. Isso pede
+  contrato e termos revisados por quem entende de LGPD antes da venda.
+- **Uma VPS para tudo.** O emissor divide o servidor com os outros apps da
+  HelpFlux e roda a fila pelo agendador. Para os primeiros clientes basta; a
+  partir de algum volume, separar o servidor.
+
+## 7. Em aberto
+
+1. **Retenção do ISS:** o que o contador diz sobre a regra de Santa Maria de
+   Jetibá (fase 0). Bloqueia as notas da HelpFlux para empresas pelo portal.
+2. **Para quem vender primeiro:** que tipo de prestador. Isso define o
+   catálogo de perfis e o piloto.
+3. **A plataforma vê as notas do cliente?** (decisão 7).
+4. **Preço e plano:** por nota, por faixa ou mensalidade fixa.
+5. **Marca e endereço:** continua em notas.helpflux.com.br ou ganha nome
+   próprio.
+
+## 8. Fora do escopo da primeira versão
+
+- MEI e lucro presumido ou real.
+- Outros gateways para clientes (Notaas ou emissores municipais) e
+  municípios fora do Ambiente Nacional.
+- Um usuário em várias empresas, como um escritório de contabilidade com
+  vários clientes. É um pedido provável e fica desenhado para depois: hoje o
+  usuário pertence a uma empresa só.
+- NF-e de produto.
