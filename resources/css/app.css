@@ -8,6 +8,38 @@
     display: none !important;
 }
 
+/* O olhinho da lista: com a classe no <html>, o valor some e entra a
+   máscara, de largura fixa para não denunciar o tamanho do número.
+   O valor e a máscara ficam empilhados na mesma célula (.valor-empilhado) e
+   trocam por visibility: a coluna guarda a largura do valor, e a tabela não
+   pula ao esconder. O escondido sai também do leitor de tela e da seleção.
+   Os ícones do botão trocam por display (.so-*). */
+.valor-empilhado {
+    display: inline-grid;
+}
+
+.valor-empilhado > * {
+    grid-area: 1 / 1;
+}
+
+.valor-mascara,
+.valores-escondidos .valor-real {
+    visibility: hidden;
+}
+
+.valores-escondidos .valor-mascara {
+    visibility: visible;
+}
+
+.so-com-valores-escondidos,
+.valores-escondidos .so-com-valores-visiveis {
+    display: none;
+}
+
+.valores-escondidos .so-com-valores-escondidos {
+    display: inline;
+}
+
 @layer components {
     /*
      * A borda serrilhada do recibo, a identidade da plataforma: embaixo do

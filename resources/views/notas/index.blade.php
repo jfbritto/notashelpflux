@@ -122,7 +122,25 @@
                                 <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Data</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Cliente</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Serviço</th>
-                                <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Valor</th>
+                                <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">
+                                    {{-- O olhinho: esconde os valores neste navegador (a escolha
+                                         fica no localStorage; o <head> do layout aplica antes de
+                                         desenhar). Os ícones trocam pela mesma classe (app.css), sem Alpine. --}}
+                                    <span class="inline-flex items-center gap-1.5">
+                                        Valor
+                                        <button type="button" data-olho-dos-valores
+                                                x-data="{ escondidos: document.documentElement.classList.contains('valores-escondidos') }"
+                                                x-on:click="escondidos = ! escondidos; document.documentElement.classList.toggle('valores-escondidos', escondidos); localStorage.setItem('notas:valores-escondidos', escondidos ? '1' : '0')"
+                                                x-bind:aria-pressed="escondidos ? 'true' : 'false'"
+                                                x-bind:aria-label="escondidos ? 'Mostrar os valores' : 'Esconder os valores'"
+                                                x-bind:title="escondidos ? 'Mostrar os valores' : 'Esconder os valores'"
+                                                aria-label="Esconder os valores" title="Esconder os valores"
+                                                class="-m-1 rounded p-1 text-gray-400 transition hover:text-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                                            <svg class="so-com-valores-visiveis h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            <svg class="so-com-valores-escondidos h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>
+                                        </button>
+                                    </span>
+                                </th>
                                 @if($ehAdmin)
                                     <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Emissor</th>
                                 @endif
@@ -163,7 +181,12 @@
                                             {{ $rotuloOrigem }}
                                         </span>
                                     </td>
-                                    <td class="whitespace-nowrap px-6 py-4 font-semibold text-gray-800">R$ {{ number_format($nota->valor, 2, ',', '.') }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4 font-semibold text-gray-800" data-valor>
+                                        <span class="valor-empilhado">
+                                            <span class="valor-real">R$ {{ number_format($nota->valor, 2, ',', '.') }}</span>
+                                            <span class="valor-mascara tracking-widest text-gray-400">R$ ••••</span>
+                                        </span>
+                                    </td>
                                     {{-- O gateway gravado na criação, que a nota não troca mais
                                          (Emissores). Só o admin, que é quem escolhe. --}}
                                     @if($ehAdmin)

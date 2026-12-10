@@ -16,6 +16,15 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
+        {{-- O olhinho da lista (10/12/2026): com os valores escondidos neste
+             navegador, a classe entra antes do primeiro desenho, e o valor
+             não pisca na tela enquanto o Alpine carrega. --}}
+        <script>
+            if (localStorage.getItem('notas:valores-escondidos') === '1') {
+                document.documentElement.classList.add('valores-escondidos');
+            }
+        </script>
+
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
