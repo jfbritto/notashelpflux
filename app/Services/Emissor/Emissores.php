@@ -2,9 +2,11 @@
 
 namespace App\Services\Emissor;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\Certificado;
 use App\Services\Emissor\Nacional\EnderecoDoTomador;
+use App\Support\EmpresaAtual;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
 
@@ -32,17 +34,22 @@ class Emissores
 
     /**
      * Os gateways que o admin pode escolher na emissão manual (09/12/2026),
-     * com o rótulo de cada um. A Notaas sempre; o Portal Nacional só com o
-     * certificado A1 configurado (na aba Certificado ou no .env), porque sem
-     * ele a nota sairia com erro.
+     * com o rótulo de cada um. A Notaas só para a HelpFlux (a conta é dela);
+     * o Portal Nacional só com o certificado A1 da empresa configurado (na
+     * aba Certificado ou, para a HelpFlux, no .env), porque sem ele a nota
+     * sairia com erro.
      *
      * @return array<string, string>
      */
-    public static function disponiveis(): array
+    public static function disponiveis(Empresa $empresa): array
     {
+        if ($empresa->id !== Empresa::PRINCIPAL) {
+            return Certificado::configurado($empresa) ? ['nacional' => self::ROTULOS['nacional']] : [];
+        }
+
         return array_filter(
             ['notaas' => self::ROTULOS['notaas'], 'nacional' => self::ROTULOS['nacional']],
-            fn (string $gateway) => $gateway !== 'nacional' || Certificado::configurado(),
+            fn (string $gateway) => $gateway !== 'nacional' || Certificado::configurado($empresa),
             ARRAY_FILTER_USE_KEY,
         );
     }
@@ -86,9 +93,13 @@ class Emissores
             return 'fake';
         }
 
-        $gateway = self::gatewayDesejado($escolhido);
+        $empresa = self::empresaDa($dados);
+        $gateway = self::gatewayDesejado($escolhido, $empresa);
 
-        if ($gateway === 'nacional' && EnderecoDoTomador::exigido($dados) && ! EnderecoDoTomador::completo($dados)) {
+        // Outra empresa não tem a Notaas para onde ir: a nota segue pelo
+        // portal, e a recusa diz o que falta.
+        if ($gateway === 'nacional' && $empresa === Empresa::PRINCIPAL
+            && EnderecoDoTomador::exigido($dados) && ! EnderecoDoTomador::completo($dados)) {
             Log::warning('Nota sem o endereço que o Portal Nacional exige: vai pela Notaas', [
                 'origem' => $dados['origem'] ?? null,
                 'referencia' => $dados['referencia_externa'] ?? null,
@@ -101,9 +112,28 @@ class Emissores
         return $gateway;
     }
 
-    /** O escolhido, se for um gateway de verdade; senão, o de FISCAL_EMISSOR. */
-    public static function gatewayDesejado(?string $escolhido): string
+    /**
+     * O escolhido, se for um gateway de verdade; senão, o de FISCAL_EMISSOR.
+     * Fora da HelpFlux é sempre o portal: a conta da Notaas é dela, e o
+     * prestador não vai no corpo (E0120), então a nota de outra empresa
+     * sairia lá com o CNPJ da HelpFlux.
+     */
+    public static function gatewayDesejado(?string $escolhido, ?int $empresa = Empresa::PRINCIPAL): string
     {
+        if ($empresa !== Empresa::PRINCIPAL && config('fiscal.emissor') !== 'fake') {
+            return 'nacional';
+        }
+
         return in_array($escolhido, self::GATEWAYS, true) ? $escolhido : (string) config('fiscal.emissor');
+    }
+
+    /**
+     * A empresa da nota que vai nascer: a dos dados ou a de quem emite.
+     *
+     * @param  array<string, mixed>  $dados
+     */
+    public static function empresaDa(array $dados): int
+    {
+        return (int) ($dados['empresa_id'] ?? EmpresaAtual::id() ?? Empresa::PRINCIPAL);
     }
 }

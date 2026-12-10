@@ -2,7 +2,7 @@
 
 namespace App\Services\Emissor\Nacional;
 
-use App\Support\EmpresaAtual;
+use App\Models\Empresa;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
 
@@ -21,16 +21,16 @@ use Illuminate\Support\Str;
  */
 final class ConferenciaNaSefin
 {
-    /** Uma DPS que não existe: o último número da série. */
+    /** Uma DPS que não existe: o último número da série da empresa. */
     private const NUMERO = 999999999999999;
 
     /** @return string|null o problema; nulo quando a Sefin aceitou */
-    public static function conferir(Certificado $certificado): ?string
+    public static function conferir(Certificado $certificado, Empresa $empresa): ?string
     {
         $sefin = new SefinNacional($certificado, (string) config('fiscal.nacional.ambiente'));
 
         try {
-            $resposta = $sefin->consultarDps(DpsNacional::id(EmpresaAtual::ouPrincipal(), (string) config('fiscal.nacional.serie'), self::NUMERO));
+            $resposta = $sefin->consultarDps(DpsNacional::id($empresa, $empresa->serie_dps, self::NUMERO));
         } catch (ConnectionException $e) {
             return 'Sem resposta da Sefin, ou conexão recusada: '.Str::limit($e->getMessage(), 200);
         }

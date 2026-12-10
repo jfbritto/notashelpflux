@@ -2,6 +2,7 @@
 
 namespace App\Services\Emissor;
 
+use App\Models\Empresa;
 use App\Models\Nota;
 use App\Services\Emissor\Nacional\AssinaturaXml;
 use App\Services\Emissor\Nacional\Certificado;
@@ -13,7 +14,6 @@ use App\Services\Emissor\Nacional\NfseRecebida;
 use App\Services\Emissor\Nacional\PedidoDeCancelamento;
 use App\Services\Emissor\Nacional\SefinNacional;
 use App\Support\ChaveDeAcesso;
-use App\Support\EmpresaAtual;
 use App\Support\Sequencia;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -54,10 +54,11 @@ class NacionalEmissor implements Emissor
     /** A retenção do ISS está em desacordo com a parametrização do município. */
     private const RETENCAO_DO_MUNICIPIO = 'E0657';
 
-    /** @var array<string, SefinNacional> uma por leiaute */
+    /** @var array<string, SefinNacional> uma por empresa e leiaute */
     private array $sefins = [];
 
-    private ?Certificado $certificado = null;
+    /** @var array<int, Certificado> o de cada empresa, aberto uma vez */
+    private array $certificados = [];
 
     public function __construct(
         private DpsNacional $dps = new DpsNacional,
@@ -70,7 +71,7 @@ class NacionalEmissor implements Emissor
         $leiaute = $nota->leiaute ?: DpsNacional::VERSAO;
 
         try {
-            $sefin = $this->sefin($leiaute);
+            $sefin = $this->sefin($nota->empresa, $leiaute);
         } catch (CertificadoIndisponivel $e) {
             Log::error('Portal Nacional: '.$e->getMessage(), ['nota' => $nota->id]);
 
@@ -99,17 +100,28 @@ class NacionalEmissor implements Emissor
         return $this->mandar($nota, $sefin);
     }
 
-    /** A DPS assinada, com o próximo número da série, gravada na nota ANTES do envio. */
+    /**
+     * A DPS assinada, com o próximo número da série da empresa, gravada na
+     * nota ANTES do envio. O contador é um por empresa, ambiente e série.
+     */
     private function prepararDps(Nota $nota, string $leiaute, SefinNacional $sefin): void
     {
-        $serie = (string) config('fiscal.nacional.serie');
-        $numero = Sequencia::proximo('dps:'.config('fiscal.nacional.ambiente').':'.$serie);
+        $empresa = $nota->empresa;
+        $serie = $empresa->serie_dps;
+        $ambiente = (string) config('fiscal.nacional.ambiente');
+        $numero = Sequencia::proximo($empresa->id === Empresa::PRINCIPAL
+            // O da HelpFlux continua com o nome de antes do multiempresa:
+            // renomear deixaria o código antigo, no meio de um deploy,
+            // recomeçar do 1, e a DPS nº 1 já existe (E0014 traria a nota
+            // antiga para a nova).
+            ? "dps:{$ambiente}:{$serie}"
+            : "dps:{$empresa->id}:{$ambiente}:{$serie}");
         $xml = $this->dps->montar($nota, $serie, $numero, $sefin->tipoDeAmbiente(), now(), $leiaute);
 
         $nota->update([
             'leiaute' => $leiaute,
-            'chave_idempotencia' => DpsNacional::id($nota->empresa, $serie, $numero),
-            'corpo_enviado' => AssinaturaXml::assinar($xml, 'infDPS', $this->certificado),
+            'chave_idempotencia' => DpsNacional::id($empresa, $serie, $numero),
+            'corpo_enviado' => AssinaturaXml::assinar($xml, 'infDPS', $this->certificado($empresa)),
         ]);
     }
 
@@ -168,7 +180,7 @@ class NacionalEmissor implements Emissor
                 'erros' => $erros,
             ]);
 
-            $reserva = $this->sefin(DpsNacional::RESERVA);
+            $reserva = $this->sefin($nota->empresa, DpsNacional::RESERVA);
             $this->prepararDps($nota, DpsNacional::RESERVA, $reserva);
 
             return $this->mandar($nota, $reserva);
@@ -195,7 +207,7 @@ class NacionalEmissor implements Emissor
         $nota = Nota::where('id_no_emissor', $idNoEmissor)->first();
 
         try {
-            $sefin = $this->sefin($nota?->leiaute ?: DpsNacional::VERSAO);
+            $sefin = $this->sefin($this->empresa($nota, $idNoEmissor), $nota?->leiaute ?: DpsNacional::VERSAO);
             $cancelamento = $sefin->consultarEvento($idNoEmissor, PedidoDeCancelamento::EVENTO);
         } catch (CertificadoIndisponivel|ConnectionException $e) {
             Log::warning('Portal Nacional: consulta sem resposta', ['chave' => $idNoEmissor, 'erro' => $e->getMessage()]);
@@ -245,11 +257,12 @@ class NacionalEmissor implements Emissor
         $leiaute = $nota?->leiaute ?: DpsNacional::VERSAO;
 
         try {
-            $sefin = $this->sefin($leiaute);
+            $empresa = $this->empresa($nota, $idNoEmissor);
+            $sefin = $this->sefin($empresa, $leiaute);
             $pedido = AssinaturaXml::assinar(
-                $this->pedido->montar($nota?->empresa ?? EmpresaAtual::ouPrincipal(), $idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now(), $leiaute),
+                $this->pedido->montar($empresa, $idNoEmissor, $motivo, $sefin->tipoDeAmbiente(), now(), $leiaute),
                 'infPedReg',
-                $this->certificado,
+                $this->certificado($empresa),
             );
         } catch (CertificadoIndisponivel $e) {
             return ['status' => 'erro', 'erro' => 'Emissor de NFS-e não configurado: '.$e->getMessage()];
@@ -441,28 +454,44 @@ class NacionalEmissor implements Emissor
             && SefinNacional::temEndereco((string) config('fiscal.nacional.ambiente'), DpsNacional::RESERVA);
     }
 
-    private function sefin(string $leiaute = DpsNacional::VERSAO): SefinNacional
+    /** A conexão com a Sefin de uma empresa, com o certificado dela, no leiaute pedido. */
+    private function sefin(Empresa $empresa, string $leiaute = DpsNacional::VERSAO): SefinNacional
     {
-        if (isset($this->sefins[$leiaute])) {
-            return $this->sefins[$leiaute];
+        return $this->sefins["{$empresa->id}:{$leiaute}"] ??= new SefinNacional(
+            $this->certificado($empresa),
+            (string) config('fiscal.nacional.ambiente'),
+            $leiaute,
+        );
+    }
+
+    /** O certificado da empresa, conferido: no prazo e do CNPJ dela. */
+    private function certificado(Empresa $empresa): Certificado
+    {
+        if (isset($this->certificados[$empresa->id])) {
+            return $this->certificados[$empresa->id];
         }
 
-        if ($this->certificado === null) {
-            $certificado = Certificado::ativo();
+        $certificado = Certificado::ativo($empresa);
 
-            if ($certificado->vencido()) {
-                throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');
-            }
-
-            // Até a fase 2 do multiempresa o certificado é um só, o da
-            // HelpFlux (EmpresaAtual::ouPrincipal).
-            if ($certificado->cnpj() !== EmpresaAtual::ouPrincipal()->cnpj) {
-                throw new CertificadoIndisponivel('O certificado A1 é de outro CNPJ, e não do prestador.');
-            }
-
-            $this->certificado = $certificado;
+        if ($certificado->vencido()) {
+            throw new CertificadoIndisponivel('O certificado A1 venceu em '.$certificado->validoAte()->format('d/m/Y').'.');
         }
 
-        return $this->sefins[$leiaute] = new SefinNacional($this->certificado, (string) config('fiscal.nacional.ambiente'), $leiaute);
+        if ($certificado->cnpj() !== $empresa->cnpj) {
+            throw new CertificadoIndisponivel('O certificado A1 é de outro CNPJ, e não do prestador.');
+        }
+
+        return $this->certificados[$empresa->id] = $certificado;
+    }
+
+    /**
+     * A empresa emitente: a da nota ou, quando só se tem a chave de acesso,
+     * a do CNPJ que está nela.
+     */
+    private function empresa(?Nota $nota, string $chave): Empresa
+    {
+        return $nota?->empresa
+            ?? Empresa::where('cnpj', ChaveDeAcesso::cnpj($chave))->first()
+            ?? throw new CertificadoIndisponivel('A chave de acesso não é de nenhuma empresa daqui.');
     }
 }

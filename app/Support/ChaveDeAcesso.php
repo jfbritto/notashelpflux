@@ -18,7 +18,7 @@ namespace App\Support;
  */
 final class ChaveDeAcesso
 {
-    private const NACIONAL = '/^\d{9}[0-9A-Z]{14}(\d{13})\d{4}[0-9A-Z]{10}$/';
+    private const NACIONAL = '/^\d{9}([0-9A-Z]{14})(\d{13})\d{4}[0-9A-Z]{10}$/';
 
     /** O número da nota sem os zeros, ou null se não for uma chave nacional. */
     public static function numero(?string $chave): ?string
@@ -27,6 +27,19 @@ final class ChaveDeAcesso
             return null;
         }
 
-        return ltrim($partes[1], '0') ?: null;
+        return ltrim($partes[2], '0') ?: null;
+    }
+
+    /**
+     * O CNPJ do emitente (posições 10 a 23), ou null se não for uma chave
+     * nacional: diz de que empresa é a nota quando só se tem a chave.
+     */
+    public static function cnpj(?string $chave): ?string
+    {
+        if ($chave === null || ! preg_match(self::NACIONAL, $chave, $partes)) {
+            return null;
+        }
+
+        return $partes[1];
     }
 }

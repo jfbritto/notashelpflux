@@ -48,7 +48,7 @@
                  telas do admin (SituacaoDoCertificado). Na própria aba não:
                  lá a situação já está no topo. --}}
             @can('admin')
-                @php $avisoDoCertificado = request()->routeIs('certificado.*') ? null : \App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache(); @endphp
+                @php $avisoDoCertificado = request()->routeIs('certificado.*') ? null : \App\Services\Emissor\Nacional\SituacaoDoCertificado::avisoEmCache(auth()->user()->empresa); @endphp
                 @if($avisoDoCertificado)
                     <div class="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
                         <p class="rounded-lg border px-4 py-3 text-sm {{ $avisoDoCertificado['grave'] ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}" data-aviso-do-certificado>

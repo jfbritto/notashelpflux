@@ -131,7 +131,7 @@
                         <ul class="mt-1 list-inside list-disc space-y-0.5">
                             <li>a senha abre o arquivo, inclusive no formato antigo, que é convertido;</li>
                             <li>a chave privada corresponde ao certificado;</li>
-                            <li>o CNPJ é o da HelpFlux, o certificado já vale e não vence antes do atual;</li>
+                            <li>o CNPJ é o da empresa ({{ \App\Support\Documento::formatar($situacao->empresa->cnpj) }}), o certificado já vale e não vence antes do atual;</li>
                             <li>a Sefin aceita a conexão com ele, sem emitir nada.</li>
                         </ul>
                         <p class="mt-2">Se algo falhar, nada muda e o atual continua em uso. O arquivo e a senha ficam guardados cifrados; o certificado anterior é apagado e fica só no histórico.</p>

@@ -34,9 +34,8 @@ class Empresa extends Model
     }
 
     /**
-     * A HelpFlux. Só para o que ainda é dela sozinha até a fase 2 (o
-     * certificado e o nacional:testar); o resto usa a empresa da nota ou de
-     * quem está usando o sistema.
+     * A HelpFlux. Para o que é dela como dona da plataforma; o que é de cada
+     * empresa usa a da nota ou a de quem está usando o sistema.
      */
     public static function principal(): self
     {
@@ -56,6 +55,15 @@ class Empresa extends Model
         } catch (QueryException) {
             return static::principalDoConfig();
         }
+    }
+
+    /**
+     * A empresa de um comando (--empresa). A HelpFlux vale mesmo sem banco;
+     * as outras só existem nele.
+     */
+    public static function doComando(int $id): self
+    {
+        return $id === self::PRINCIPAL ? static::principalMesmoSemBanco() : static::findOrFail($id);
     }
 
     /** A HelpFlux montada do config/fiscal.php, sem ir ao banco. */

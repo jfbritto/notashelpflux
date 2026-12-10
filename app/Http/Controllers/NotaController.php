@@ -162,7 +162,7 @@ class NotaController extends Controller
         // Por onde emitir: só o admin escolhe, e só quando há mais de um
         // gateway disponível (o Portal Nacional precisa do certificado). A
         // nota repetida sugere o gateway da original.
-        $emissores = $request->user()->ehAdmin() ? Emissores::disponiveis() : [];
+        $emissores = $request->user()->ehAdmin() ? Emissores::disponiveis($request->user()->empresa) : [];
         $emissorPadrao = match (true) {
             isset($emissores[$modelo?->emissor]) => $modelo->emissor,
             isset($emissores[config('fiscal.emissor')]) => config('fiscal.emissor'),

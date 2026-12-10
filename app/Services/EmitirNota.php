@@ -42,7 +42,7 @@ class EmitirNota
         // (E0239): completado pela Receita antes de a nota nascer, e não
         // depois de uma recusa. Só depois da idempotência: o replay não
         // consulta ninguém.
-        if (Emissores::gatewayDesejado($emissor) === 'nacional' && EnderecoDoTomador::exigido($dados)) {
+        if (Emissores::gatewayDesejado($emissor, Emissores::empresaDa($dados)) === 'nacional' && EnderecoDoTomador::exigido($dados)) {
             $dados = $this->enderecoDoTomador->completar($dados);
         }
 

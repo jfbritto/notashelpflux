@@ -39,6 +39,7 @@ class TestarNacionalCommand extends Command
     private const AMBIENTE = 'producao_restrita';
 
     protected $signature = 'nacional:testar
+        {--empresa=1 : id da empresa emitente}
         {--perfil=software : perfil fiscal de config/fiscal.php}
         {--valor=1.00 : valor do serviço}
         {--cnpj=00000000000191 : CNPJ do tomador; precisa existir na Receita (regra 258)}
@@ -62,15 +63,15 @@ class TestarNacionalCommand extends Command
             return self::FAILURE;
         }
 
+        $empresa = Empresa::doComando((int) $this->option('empresa'));
+
         try {
-            $certificado = Certificado::ativo();
+            $certificado = Certificado::ativo($empresa);
         } catch (CertificadoIndisponivel $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
-
-        $empresa = Empresa::principalMesmoSemBanco();
 
         if ($certificado->vencido() || $certificado->cnpj() !== $empresa->cnpj) {
             $this->error('O certificado não serve para emitir: confira com `php artisan nacional:certificado`.');
@@ -82,14 +83,14 @@ class TestarNacionalCommand extends Command
 
         if (filled($this->option('cancelar'))) {
             try {
-                return $this->cancelar($sefin, $certificado, (string) $this->option('cancelar'), 'nacional-teste/cancelamento-'.now('America/Sao_Paulo')->format('Ymd-His'));
+                return $this->cancelar($sefin, $certificado, $empresa, (string) $this->option('cancelar'), 'nacional-teste/cancelamento-'.now('America/Sao_Paulo')->format('Ymd-His'));
             } catch (ConnectionException $e) {
                 $this->error('Sem resposta da produção restrita: '.$e->getMessage());
 
                 return self::FAILURE;
             }
         }
-        $serie = (string) config('fiscal.nacional.serie');
+        $serie = $empresa->serie_dps;
         // O número da DPS na produção restrita vem do relógio, e não da
         // Sequencia: o Mac e o servidor testam com o mesmo CNPJ e a mesma
         // série, e um contador em cada banco repetiria números (E0014). A
@@ -120,7 +121,7 @@ class TestarNacionalCommand extends Command
         }
 
         try {
-            return $this->voltaCompleta($sefin, $certificado, $dps, $pasta);
+            return $this->voltaCompleta($sefin, $certificado, $empresa, $dps, $pasta);
         } catch (ConnectionException $e) {
             $this->error('Sem resposta da produção restrita: '.$e->getMessage());
 
@@ -128,7 +129,7 @@ class TestarNacionalCommand extends Command
         }
     }
 
-    private function voltaCompleta(SefinNacional $sefin, Certificado $certificado, string $dps, string $pasta): int
+    private function voltaCompleta(SefinNacional $sefin, Certificado $certificado, Empresa $empresa, string $dps, string $pasta): int
     {
         $resposta = $sefin->emitir($dps);
 
@@ -161,13 +162,13 @@ class TestarNacionalCommand extends Command
             return self::SUCCESS;
         }
 
-        return $this->cancelar($sefin, $certificado, $chave, $pasta);
+        return $this->cancelar($sefin, $certificado, $empresa, $chave, $pasta);
     }
 
-    private function cancelar(SefinNacional $sefin, Certificado $certificado, string $chave, string $pasta): int
+    private function cancelar(SefinNacional $sefin, Certificado $certificado, Empresa $empresa, string $chave, string $pasta): int
     {
         $pedido = AssinaturaXml::assinar(
-            (new PedidoDeCancelamento)->montar(Empresa::principalMesmoSemBanco(), $chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
+            (new PedidoDeCancelamento)->montar($empresa, $chave, 'Teste de integração na produção restrita', $sefin->tipoDeAmbiente(), now()),
             'infPedReg',
             $certificado,
         );

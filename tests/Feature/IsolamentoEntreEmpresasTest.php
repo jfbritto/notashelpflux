@@ -53,7 +53,7 @@ class IsolamentoEntreEmpresasTest extends TestCase
         parent::setUp();
         Storage::fake('local');
 
-        $this->quintavale = Empresa::factory()->create(['razao_social' => 'QUINTAVALE SERVICOS LTDA']);
+        $this->quintavale = Empresa::factory()->create(['nome' => 'Quintavale', 'razao_social' => 'QUINTAVALE SERVICOS LTDA']);
         $q = ['empresa_id' => $this->quintavale->id];
 
         $this->masterDaHelpflux = User::factory()->create(['papel' => 'admin', 'name' => 'Master Ipeazul']);

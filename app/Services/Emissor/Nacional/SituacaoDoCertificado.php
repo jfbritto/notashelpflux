@@ -2,12 +2,12 @@
 
 namespace App\Services\Emissor\Nacional;
 
-use App\Support\EmpresaAtual;
+use App\Models\Empresa;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Como está o certificado A1, para quem precisa avisar: a faixa do admin em
- * todas as telas, a aba Certificado, o e-mail diário e o
+ * Como está o certificado A1 de uma empresa, para quem precisa avisar: a
+ * faixa do admin em todas as telas, a aba Certificado, o e-mail diário e o
  * `nacional:certificado`. Um lugar só, para os quatro não divergirem.
  *
  * O A1 vale um ano e vence sem barulho. Sem ele o Portal Nacional para: a
@@ -35,33 +35,34 @@ final class SituacaoDoCertificado
 
     public const DIAS_DE_URGENCIA = 7;
 
-    private const CACHE = 'aviso-do-certificado';
+    private const CACHE = 'aviso-do-certificado:';
 
     private function __construct(
+        public readonly Empresa $empresa,
         public readonly string $estado,
         public readonly ?Certificado $certificado = null,
         public readonly ?string $problema = null,
     ) {}
 
-    public static function atual(): self
+    public static function da(Empresa $empresa): self
     {
-        if (config('fiscal.emissor') !== 'nacional' && ! Certificado::configurado()) {
-            return new self(self::FORA_DE_USO);
+        if (config('fiscal.emissor') !== 'nacional' && ! Certificado::configurado($empresa)) {
+            return new self($empresa, self::FORA_DE_USO);
         }
 
         try {
-            $certificado = Certificado::ativo();
+            $certificado = Certificado::ativo($empresa);
         } catch (CertificadoIndisponivel $e) {
-            return new self(self::COM_PROBLEMA, problema: $e->getMessage());
+            return new self($empresa, self::COM_PROBLEMA, problema: $e->getMessage());
         }
 
-        if ($certificado->cnpj() !== EmpresaAtual::ouPrincipal()->cnpj) {
-            return new self(self::COM_PROBLEMA, $certificado, 'O certificado A1 em uso é de outro CNPJ, e não do da empresa.');
+        if ($certificado->cnpj() !== $empresa->cnpj) {
+            return new self($empresa, self::COM_PROBLEMA, $certificado, 'O certificado A1 em uso é de outro CNPJ, e não do da empresa.');
         }
 
         $dias = $certificado->diasParaVencer();
 
-        return new self(match (true) {
+        return new self($empresa, match (true) {
             $certificado->vencido() => self::VENCIDO,
             $dias <= self::DIAS_DE_URGENCIA => self::URGENTE,
             $dias <= (int) config('fiscal.nacional.dias_de_aviso_do_certificado') => self::VENCENDO,
@@ -71,14 +72,15 @@ final class SituacaoDoCertificado
 
     /**
      * O aviso da faixa do admin, de hora em hora e não a cada página: abrir
-     * o .pfx custa. A troca pela tela limpa (esquecer).
+     * o .pfx custa. A troca pela tela limpa (esquecer). Um por empresa: o
+     * aviso de uma não aparece para a outra.
      *
      * @return array{texto: string, grave: bool}|null grave: vencido, com problema ou a 7 dias
      */
-    public static function avisoEmCache(): ?array
+    public static function avisoEmCache(Empresa $empresa): ?array
     {
-        return Cache::remember(self::CACHE, now()->addHour(), function () {
-            $situacao = self::atual();
+        return Cache::remember(self::CACHE.$empresa->id, now()->addHour(), function () use ($empresa) {
+            $situacao = self::da($empresa);
             $texto = $situacao->aviso();
 
             return $texto === null ? [] : ['texto' => $texto, 'grave' => $situacao->grave()];
@@ -90,9 +92,9 @@ final class SituacaoDoCertificado
         return in_array($this->estado, [self::URGENTE, self::VENCIDO, self::COM_PROBLEMA], true);
     }
 
-    public static function esquecer(): void
+    public static function esquecer(Empresa $empresa): void
     {
-        Cache::forget(self::CACHE);
+        Cache::forget(self::CACHE.$empresa->id);
     }
 
     public function pedeAtencao(): bool

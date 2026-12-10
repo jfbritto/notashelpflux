@@ -4,14 +4,13 @@ namespace App\Services\Emissor\Nacional;
 
 use App\Models\CertificadoA1;
 use App\Models\Empresa;
-use App\Support\EmpresaAtual;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 
 /**
- * O certificado A1 da HelpFlux (ICP-Brasil, e-CNPJ), lido do .pfx.
+ * O certificado A1 de uma empresa (ICP-Brasil, e-CNPJ), lido do .pfx.
  *
  * Assina a DPS e o pedido de cancelamento e autentica a conexão com a Sefin
  * (TLS mútuo). A chave privada não sai deste objeto, a não ser no arquivo
@@ -35,16 +34,16 @@ final class Certificado
     ) {}
 
     /**
-     * O certificado em uso: o enviado pela tela do admin (CertificadoA1,
-     * desde 09/12/2026) ou, sem ele, o arquivo do .env. Com o da tela, o do
-     * .env não é mais lido.
+     * O certificado em uso pela empresa: o enviado pela aba Certificado
+     * (CertificadoA1, desde 09/12/2026) ou, só para a HelpFlux, o arquivo do
+     * .env. Com o da tela, o do .env não é mais lido.
      */
-    public static function ativo(): self
+    public static function ativo(Empresa $empresa): self
     {
-        $registro = self::registroEmUso();
+        $registro = self::registroEmUso($empresa);
 
         if ($registro === null) {
-            if (! self::daHelpflux()) {
+            if ($empresa->id !== Empresa::PRINCIPAL) {
                 throw new CertificadoIndisponivel('Esta empresa ainda não tem certificado A1: envie o dela na aba Certificado.');
             }
 
@@ -64,36 +63,29 @@ final class Certificado
         return $certificado;
     }
 
-    /** Há certificado para o Portal Nacional, da tela ou do .env (sem abrir o arquivo). */
-    public static function configurado(): bool
+    /** A empresa tem certificado para o Portal Nacional, da tela ou do .env (sem abrir o arquivo). */
+    public static function configurado(Empresa $empresa): bool
     {
-        return self::registroEmUso() !== null || (self::daHelpflux() && filled(config('fiscal.nacional.certificado')));
+        return self::registroEmUso($empresa) !== null
+            || ($empresa->id === Empresa::PRINCIPAL && filled(config('fiscal.nacional.certificado')));
     }
 
-    /** O enviado pela tela que está em uso, se houver. */
-    public static function registroEmUso(): ?CertificadoA1
+    /**
+     * O da empresa enviado pela tela que está em uso, se houver. A empresa é
+     * dita aqui, e não deixada ao escopo de PertenceAEmpresa: num comando ou
+     * na fila o escopo não filtra.
+     */
+    public static function registroEmUso(Empresa $empresa): ?CertificadoA1
     {
         try {
-            // O da empresa atual, dito aqui e não deixado ao escopo: sem
-            // empresa atual (comando, fila) o escopo não filtraria, e até a
-            // fase 2 do multiempresa o certificado sem dono é o da HelpFlux.
             return CertificadoA1::withoutGlobalScope('empresa')->emUso()
-                ->where('empresa_id', EmpresaAtual::id() ?? Empresa::PRINCIPAL)
+                ->where('empresa_id', $empresa->id)
                 ->latest('id')->first();
         } catch (QueryException) {
             // Sem banco, ou antes da migração: o nacional:testar roda assim
             // num Mac (PR #24). Aí vale o do .env.
             return null;
         }
-    }
-
-    /**
-     * O arquivo do .env é o certificado da HelpFlux, e de mais ninguém: só
-     * ela cai nele quando não há um enviado pela tela.
-     */
-    private static function daHelpflux(): bool
-    {
-        return (EmpresaAtual::id() ?? Empresa::PRINCIPAL) === Empresa::PRINCIPAL;
     }
 
     /** O registro da tela, quando ele é a origem deste certificado. */

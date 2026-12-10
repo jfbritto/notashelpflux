@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Empresa;
 use App\Rules\ValidCpfCnpj;
 use App\Services\Emissor\Emissores;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,7 +45,8 @@ class EmitirNotaRequest extends FormRequest
         // endereço inteiro do tomador (E0239). Escolhido o portal, a falta é
         // recusada aqui, e não desviada em silêncio para a Notaas
         // (Emissores::paraNovaNota), o que contrariaria a escolha.
-        $exigeEndereco = Rule::requiredIf(fn () => $this->input('emissor') === 'nacional'
+        // Outra empresa só tem o portal (Emissores::gatewayDesejado).
+        $exigeEndereco = Rule::requiredIf(fn () => ($this->input('emissor') === 'nacional' || $this->user()->empresa_id !== Empresa::PRINCIPAL)
             && (bool) config('fiscal.perfis.'.$this->input('perfil').'.exige_endereco_do_tomador'));
 
         return [
@@ -81,7 +83,7 @@ class EmitirNotaRequest extends FormRequest
             // Por onde a nota sai, entre os gateways disponíveis. Vazio segue
             // o FISCAL_EMISSOR. Não é código fiscal: a tributação continua
             // saindo de config/fiscal.php pelo perfil.
-            'emissor' => ['nullable', Rule::in(array_keys(Emissores::disponiveis()))],
+            'emissor' => ['nullable', Rule::in(array_keys(Emissores::disponiveis($this->user()->empresa)))],
 
             // O identificador do formulário aberto, contra o clique duplo.
             // Opcional: uma tela aberta antes do deploy chega sem ele.

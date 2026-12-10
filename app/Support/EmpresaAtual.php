@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\Empresa;
-
 /**
  * A empresa de quem está usando o sistema agora (multiempresa, decisão 9).
  *
@@ -42,14 +40,5 @@ final class EmpresaAtual
     public static function fixar(int $empresa): void
     {
         app(self::class)->fixada = $empresa;
-    }
-
-    /**
-     * A empresa atual ou, sem ela, a HelpFlux. Só para o que a fase 2 ainda
-     * vai passar a cada empresa: o certificado A1, que hoje é um só.
-     */
-    public static function ouPrincipal(): Empresa
-    {
-        return Empresa::findOrFail(self::id() ?? Empresa::PRINCIPAL);
     }
 }

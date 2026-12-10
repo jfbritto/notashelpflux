@@ -44,9 +44,12 @@ return [
         // Opcional: arquivo PEM com a cadeia do certificado do SERVIDOR da
         // Sefin, para o caso de ela não fechar com as autoridades do sistema.
         'cadeia_do_servidor' => env('NACIONAL_CADEIA_DO_SERVIDOR'),
-        // A série da DPS é nossa. Faixa de aplicativo próprio: 00001 a
-        // 49999 (a Notaas usa a 01608, o emissor web a 70000). O número sai
-        // da tabela `sequencias` e nunca repete dentro da série (E0014).
+        // A série da DPS da HelpFlux. Faixa de aplicativo próprio: 00001 a
+        // 49999 (a Notaas usa a 01608, o emissor web a 70000). Desde a fase 2
+        // do multiempresa (10/12/2026) a série é de cada empresa
+        // (`empresas.serie_dps`): este valor só criou a da HelpFlux na
+        // migração e serve aos comandos sem banco. Trocar aqui não muda a
+        // série das notas.
         'serie' => env('NACIONAL_SERIE', '00001'),
         // Endereços do leiaute 1.02 (NT 009), conferidos na página oficial
         // e no OpenAPI da v2 em 09/12/2026. Na produção o 1.02 fica em /v2 (o
