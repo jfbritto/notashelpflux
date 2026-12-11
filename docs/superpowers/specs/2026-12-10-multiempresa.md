@@ -219,7 +219,8 @@ A migração não pode mudar nenhuma nota da HelpFlux.
      config perdeu os perfis; os gabaritos saíram iguais. A chave do perfil
      vale dentro da empresa, na nota, na tela, na API e nos comandos. O
      `nacional:testar` passou a precisar do banco.
-   - **Papel da plataforma e telas (feito em 11/12/2026).** A coluna
+   - **Papel da plataforma e telas (feito em 11/12/2026, PRs #41 e
+     #42).** A coluna
      `users.plataforma` foi num deploy antes do código. Quem é da
      plataforma (só master da HelpFlux, ligado pelo `usuario:plataforma`)
      tem a aba Empresas: cadastra a empresa, com o convênio do município
