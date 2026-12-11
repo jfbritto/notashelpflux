@@ -13,7 +13,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password', 'papel'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'dois_fatores_segredo', 'dois_fatores_recuperacao'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -78,6 +78,21 @@ class User extends Authenticatable
         return $this->desativado_em === null;
     }
 
+    /**
+     * O aplicativo autenticador ligado e conferido (11/12/2026). Sem ele, o
+     * login só termina depois de ligar.
+     */
+    public function temDoisFatores(): bool
+    {
+        return $this->dois_fatores_confirmado_em !== null && ($this->getAttributes()['dois_fatores_segredo'] ?? null) !== null;
+    }
+
+    /** @return HasMany<Acesso, $this> */
+    public function acessos(): HasMany
+    {
+        return $this->hasMany(Acesso::class);
+    }
+
     /** @return HasMany<Nota, $this> */
     public function notasEmitidas(): HasMany
     {
@@ -96,6 +111,12 @@ class User extends Authenticatable
             'password' => 'hashed',
             'desativado_em' => 'datetime',
             'plataforma' => 'boolean',
+            // Cifrados com o APP_KEY, como o certificado A1: o banco sozinho
+            // não gera um código.
+            'dois_fatores_segredo' => 'encrypted',
+            'dois_fatores_recuperacao' => 'encrypted:array',
+            'dois_fatores_confirmado_em' => 'datetime',
+            'dois_fatores_ultimo_passo' => 'integer',
         ];
     }
 }

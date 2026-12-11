@@ -59,13 +59,15 @@ class PasswordResetTest extends TestCase
             $response = $this->post('/reset-password', [
                 'token' => $notification->token,
                 'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
+                'password' => 'senha-nova-de-12',
+                'password_confirmation' => 'senha-nova-de-12',
             ]);
 
+            // A senha nova não abre a sessão: o login ainda pede o código.
             $response
                 ->assertSessionHasNoErrors()
                 ->assertRedirect(route('login'));
+            $this->assertGuest();
 
             return true;
         });

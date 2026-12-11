@@ -81,6 +81,25 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   eles (o painel também).
   Usuário não se apaga (as notas guardam a autora): se desativa
   (`desativado_em`), e o `BarraUsuarioDesativado` o tira da sessão.
+- **A sessão só abre com o segundo fator** (11/12/2026, obrigatório para
+  todos). A senha certa leva ao código do aplicativo autenticador, ainda
+  sem autenticar (`LoginPendente`, 10 min); quem não ligou liga ali, só com
+  a senha. O `DoisFatoresController` abre a sessão e grava nela a
+  `DoisFatores::marca`, que o `ExigeDoisFatores` confere em toda tela:
+  sessão sem ela (de antes do 2FA, ou de outro aparelho depois de trocar
+  ou zerar) sai. Não há "lembrar de mim". O segredo e os códigos de
+  recuperação são cifrados com o `APP_KEY`; o mesmo código não vale duas
+  vezes (`dois_fatores_ultimo_passo`, com a linha travada), e cinco errados
+  seguram o usuário 15 min. O código errado depois da senha certa fica em
+  `acessos`, e o perfil avisa. Quem perdeu o celular e os códigos: o master
+  zera na aba Usuários (nunca o próprio nem o da plataforma) ou o
+  `usuario:zerar-dois-fatores`. A senha tem 12 caracteres ou mais, e em
+  produção não pode estar entre as vazadas (Have I Been Pwned, só o começo
+  do hash). Nos testes o `actingAs` já marca a sessão (o `be` puro é a
+  sessão sem o 2FA) e a fábrica nasce com o aplicativo ligado; o login
+  inteiro está em `Tests\Concerns\EntraComDoisFatores`. No E2E o segredo é
+  o do `E2ESeeder`, e cada usuário faz o login inteiro uma vez por rodada
+  (`e2e/helpers/auth.ts`).
 - **Cada empresa só alcança o que é dela, sem ninguém lembrar.** Nota,
   usuário, aplicação, certificado e perfil usam `PertenceAEmpresa`: toda consulta
   filtra pela `EmpresaAtual` (a do usuário logado ou a da aplicação da API)
@@ -235,14 +254,15 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 |---|---|
 | `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1`, `Perfil` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
 | `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando); `dentroDe` para a plataforma agir noutra |
+| `app/Services/DoisFatores.php`, `app/Support/LoginPendente.php` | o segundo fator: segredo, QR code, conferência do código e de recuperação, a marca da sessão; o login entre a senha e o código |
 | `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
 | `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando); `ParametrizacaoMunicipal` (convênio e serviços do município no ADN, para o cadastro da plataforma) |
 | `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |
 | `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
 | `app/Support/MarcasDasOrigens.php` | ícone e cores de cada SaaS (a lista e o painel) |
-| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem); `Plataforma/` (a aba Empresas, só da plataforma com a senha confirmada: `EmpresaController`, `PerfilController`, `MasterDaEmpresaController`) |
-| `app/Console/Commands/` | `usuario:criar`, `usuario:plataforma`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
+| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem; também zera o 2FA), `Auth/DoisFatoresController` (a segunda etapa do login), `DoisFatoresDoPerfilController` (códigos de recuperação e troca de aparelho); `Plataforma/` (a aba Empresas, só da plataforma com a senha confirmada: `EmpresaController`, `PerfilController`, `MasterDaEmpresaController`) |
+| `app/Console/Commands/` | `usuario:criar`, `usuario:plataforma`, `usuario:zerar-dois-fatores`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
 | `routes/console.php` | reconciliação a cada 5 min, `queue:work` a cada minuto (a VPS não tem supervisor) e o aviso do certificado às 8h |
 | `resources/views/notas/` | formulário (Alpine: máscaras, busca de CNPJ e CEP) e lista |
 | `resources/views/painel/`, `components/valor.blade.php` | o painel; o `<x-valor>` é o valor em reais que o olhinho esconde: valor novo na tela passa por ele |

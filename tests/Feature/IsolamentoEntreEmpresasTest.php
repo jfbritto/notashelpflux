@@ -140,6 +140,7 @@ class IsolamentoEntreEmpresasTest extends TestCase
         $this->assertSame('emitida', $this->notaDaQuintavale->refresh()->status);
         $this->assertSame('fatura-quintavale', $this->recusadaDaQuintavale->refresh()->referencia_externa);
         $this->assertNull($this->emissoraDaQuintavale->refresh()->desativado_em);
+        $this->assertTrue($this->emissoraDaQuintavale->temDoisFatores());
     }
 
     /**

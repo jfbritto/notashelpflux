@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Http\Middleware\BarraUsuarioDesativado;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,15 +36,25 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Confere e-mail e senha sem abrir a sessão: o login só termina depois
+     * do código do aplicativo (DoisFatoresController). Não há "lembrar de
+     * mim" desde 11/12/2026: o cookie dele entraria sem o código.
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function usuarioDasCredenciais(): User
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        // O validate do guard, e não o provider direto: ele leva o mesmo
+        // tempo com e sem o e-mail cadastrado (o timebox do Laravel), para a
+        // resposta não dizer quem tem conta.
+        $guarda = Auth::guard('web');
+        $credenciais = $this->only('email', 'password');
+        $valida = $guarda->validate($credenciais);
+        $usuario = $guarda->getLastAttempted();
+
+        if (! $valida || ! $usuario instanceof User) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -52,13 +63,14 @@ class LoginRequest extends FormRequest
         }
 
         // O desativado acerta a senha e mesmo assim fica de fora (10/12/2026).
-        if (! Auth::user()->estaAtivo()) {
-            Auth::guard('web')->logout();
-
+        if (! $usuario->estaAtivo()) {
             throw ValidationException::withMessages(['email' => BarraUsuarioDesativado::MENSAGEM]);
         }
 
         RateLimiter::clear($this->throttleKey());
+        $guarda->getProvider()->rehashPasswordIfRequired($usuario, $credenciais);
+
+        return $usuario;
     }
 
     /**

@@ -2,6 +2,9 @@
 
 namespace Tests;
 
+use App\Models\User;
+use App\Services\DoisFatores;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
@@ -35,5 +38,22 @@ abstract class TestCase extends BaseTestCase
         }
 
         parent::setUp();
+    }
+
+    /**
+     * Entrar pelo teste como o login de verdade deixa a sessão: com a marca
+     * do segundo fator (DoisFatores::marca). Sem ela o ExigeDoisFatores põe a
+     * pessoa para fora, que é o que o `be()` puro simula: uma sessão de
+     * antes do 2FA.
+     */
+    public function actingAs(Authenticatable $user, $guard = null)
+    {
+        parent::actingAs($user, $guard);
+
+        if ($user instanceof User && ($marca = DoisFatores::marca($user)) !== null) {
+            $this->withSession([DoisFatores::CHAVE_DA_SESSAO => $marca]);
+        }
+
+        return $this;
     }
 }

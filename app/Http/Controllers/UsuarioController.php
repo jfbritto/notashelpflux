@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\DoisFatores;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -98,6 +99,30 @@ class UsuarioController extends Controller
         }
 
         return back()->with('sucesso', "{$usuario->name} não entra mais. As notas dele continuam na lista, com o nome de quem emitiu.");
+    }
+
+    /**
+     * Para quem perdeu o celular e os códigos de recuperação (11/12/2026):
+     * no próximo login a pessoa liga o aplicativo de novo, só com a senha, e
+     * a sessão aberta dela sai na tela seguinte (ExigeDoisFatores).
+     *
+     * O próprio master troca pelo perfil. Quem é da plataforma só pelo
+     * comando no servidor: zerar e trocar a senha dele seria herdar a
+     * plataforma, como na troca de senha acima.
+     */
+    public function zerarDoisFatores(Request $request, User $usuario): RedirectResponse
+    {
+        if ($usuario->is($request->user())) {
+            return back()->with('erro', 'Para trocar o seu aparelho, use a verificação em duas etapas do seu perfil.');
+        }
+
+        if ($usuario->plataforma) {
+            return back()->with('erro', 'Este usuário é da plataforma: a verificação dele só se zera pelo comando no servidor.');
+        }
+
+        DoisFatores::zerar($usuario);
+
+        return back()->with('sucesso', "A verificação em duas etapas de {$usuario->name} foi zerada. No próximo login ele liga o aplicativo de novo.");
     }
 
     public function reativar(User $usuario): RedirectResponse

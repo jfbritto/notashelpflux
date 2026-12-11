@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\EntraComDoisFatores;
 use Tests\Concerns\FalaComPortalNacionalDeTeste;
 use Tests\TestCase;
 
@@ -22,7 +23,7 @@ use Tests\TestCase;
  */
 class PlataformaTest extends TestCase
 {
-    use FalaComPortalNacionalDeTeste, RefreshDatabase;
+    use EntraComDoisFatores, FalaComPortalNacionalDeTeste, RefreshDatabase;
 
     private const SEM_EMISSOR = 'O município aderiu ao Ambiente Nacional, mas não ao emissor nacional. A primeira versão só atende município com as duas adesões, como Santa Maria de Jetibá.';
 
@@ -316,11 +317,15 @@ class PlataformaTest extends TestCase
         $this->assertTrue($master->ehAdmin());
         $this->assertFalse($master->ehDaPlataforma());
 
-        // Ela entra na empresa dela, que ainda não tem perfil: a tela de
-        // emissão avisa em vez de quebrar.
-        $this->actingAs($master)->get(route('painel'))->assertOk();
-        $this->actingAs($master)->get(route('notas.index'))->assertOk();
-        $this->actingAs($master)->get(route('notas.create'))->assertOk()->assertSee('Ainda não há serviço para emitir pela tela.');
+        // Ela entra na empresa dela, ligando o aplicativo no primeiro login
+        // (a senha da plataforma não basta), e a empresa ainda não tem
+        // perfil: a tela de emissão avisa em vez de quebrar.
+        $this->assertFalse($master->temDoisFatores());
+        $this->entrarLigandoOAplicativo('dona@quintavale.test', 'senha-longa-123');
+        $this->assertAuthenticatedAs($master);
+        $this->get(route('painel'))->assertOk();
+        $this->get(route('notas.index'))->assertOk();
+        $this->get(route('notas.create'))->assertOk()->assertSee('Ainda não há serviço para emitir pela tela.');
     }
 
     /** Com master ativo, outro criado pela plataforma seria o "entrar como" sem o cliente saber. */
