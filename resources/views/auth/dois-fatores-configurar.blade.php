@@ -6,7 +6,7 @@
 
     @include('dois-fatores._qr')
 
-    <form method="POST" action="{{ route('login.dois-fatores') }}" class="mt-5">
+    <form method="POST" action="{{ route('login.dois-fatores') }}" class="mt-5" x-data="{ enviando: false }" @submit="enviando = true">
         @csrf
 
         <div>
@@ -18,7 +18,7 @@
 
         <div class="mt-6 flex items-center justify-between">
             <a href="{{ route('login') }}" class="text-sm text-gray-500 underline hover:text-emerald-700">Voltar</a>
-            <x-primary-button>Ligar e entrar</x-primary-button>
+            <x-primary-button x-bind:disabled="enviando">Ligar e entrar</x-primary-button>
         </div>
     </form>
 </x-guest-layout>

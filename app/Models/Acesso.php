@@ -30,13 +30,25 @@ class Acesso extends Model
         'codigo_errado' => 'Senha certa, código errado',
     ];
 
-    public static function registrar(User $usuario, Request $request, string $evento): self
+    /**
+     * O navegador vem de quem pede, e pode trazer byte que não é UTF-8: o
+     * MySQL recusava a linha, e a recusa saía antes de o limite de códigos
+     * contar a tentativa (revisão de 11/12/2026). Os bytes inválidos viram
+     * "?", e o histórico que mesmo assim falhar não derruba o login.
+     */
+    public static function registrar(User $usuario, Request $request, string $evento): ?self
     {
-        return $usuario->acessos()->create([
-            'evento' => $evento,
-            'ip' => $request->ip(),
-            'navegador' => Str::limit((string) $request->userAgent(), 250, ''),
-        ]);
+        try {
+            return $usuario->acessos()->create([
+                'evento' => $evento,
+                'ip' => $request->ip(),
+                'navegador' => Str::limit(mb_scrub((string) $request->userAgent(), 'UTF-8'), 250, ''),
+            ]);
+        } catch (\Throwable $erro) {
+            report($erro);
+
+            return null;
+        }
     }
 
     public function rotulo(): string

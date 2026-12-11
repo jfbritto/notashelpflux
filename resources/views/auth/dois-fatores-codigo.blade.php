@@ -4,7 +4,7 @@
         <p class="mt-1 text-sm text-gray-500">Abra o aplicativo autenticador no celular e digite o código de seis dígitos de <strong class="font-medium text-gray-700">Notas HelpFlux</strong>.</p>
     </div>
 
-    <form method="POST" action="{{ route('login.codigo') }}">
+    <form method="POST" action="{{ route('login.codigo') }}" x-data="{ enviando: false }" @submit="enviando = true">
         @csrf
 
         <div>
@@ -18,7 +18,7 @@
 
         <div class="mt-6 flex items-center justify-between">
             <a href="{{ route('login') }}" class="text-sm text-gray-500 underline hover:text-emerald-700">Voltar</a>
-            <x-primary-button>Entrar</x-primary-button>
+            <x-primary-button x-bind:disabled="enviando">Entrar</x-primary-button>
         </div>
     </form>
 </x-guest-layout>

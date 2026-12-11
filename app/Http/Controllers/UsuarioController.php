@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\DoisFatores;
+use App\Support\LoginPendente;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,13 +74,23 @@ class UsuarioController extends Controller
 
         $usuario->fill(collect($dados)->except('password')->all());
 
-        if (filled($dados['password'] ?? null)) {
-            // Senha nova: o "lembrar de mim" de outro aparelho deixa de valer.
+        $senhaNova = filled($dados['password'] ?? null);
+        if ($senhaNova) {
+            // Senha nova: as sessões de outros aparelhos saem (a senha entra
+            // na marca do segundo fator), e os códigos errados de quem tinha
+            // a antiga deixam de segurar a conta.
             $usuario->password = $dados['password'];
             $usuario->remember_token = null;
         }
 
         $usuario->save();
+
+        if ($senhaNova) {
+            LoginPendente::liberar($usuario);
+            if ($usuario->is($request->user())) {
+                DoisFatores::marcarSessao($request, $usuario);
+            }
+        }
 
         return redirect()->route('usuarios.index')->with('sucesso', "Os dados de {$usuario->name} foram salvos.");
     }

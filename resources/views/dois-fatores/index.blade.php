@@ -22,16 +22,23 @@
             <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5">
                 <h3 class="font-semibold text-gray-800">Códigos de recuperação</h3>
                 <p class="mt-1 text-sm text-gray-600">Para quando o celular não estiver à mão. Gerar novos invalida os de antes.</p>
-                <form method="POST" action="{{ route('dois-fatores.novos-codigos') }}" class="mt-4"
-                      onsubmit="return confirm('Gerar novos códigos? Os de antes deixam de valer.')">
+                <form method="POST" action="{{ route('dois-fatores.novos-codigos') }}" class="mt-4 space-y-4"
+                      x-data="{ enviando: false }" @submit="if (! confirm('Gerar novos códigos? Os de antes deixam de valer.')) { $event.preventDefault(); return } enviando = true">
                     @csrf
-                    <x-primary-button>Gerar novos códigos</x-primary-button>
+                    <div class="max-w-xs">
+                        <x-input-label for="codigo_atual" value="Código do aplicativo atual" />
+                        <x-text-input id="codigo_atual" class="mt-1 block w-full tracking-widest" type="text" name="codigo_atual"
+                                      inputmode="numeric" autocomplete="one-time-code" maxlength="20" required />
+                        <x-input-error :messages="$errors->get('codigo_atual')" class="mt-2" />
+                        <p class="mt-1 text-xs text-gray-500">Sem o celular, use um dos códigos de recuperação.</p>
+                    </div>
+                    <x-primary-button x-bind:disabled="enviando">Gerar novos códigos</x-primary-button>
                 </form>
             </div>
 
             <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5">
                 <h3 class="font-semibold text-gray-800">Trocar de aparelho</h3>
-                <p class="mt-1 text-sm text-gray-600">Celular novo, ou outro aplicativo autenticador. O de antes deixa de valer, e as sessões abertas em outros aparelhos saem.</p>
+                <p class="mt-1 text-sm text-gray-600">Celular novo, ou outro aplicativo autenticador. O de antes deixa de valer, e as sessões abertas em outros aparelhos saem. Sem o celular antigo, use um código de recuperação no lugar do código atual; sem nenhum dos dois, peça a um master para zerar a sua verificação.</p>
                 <a href="{{ route('dois-fatores.trocar') }}" class="mt-4 inline-flex items-center justify-center rounded-lg border border-emerald-600 px-5 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50">Trocar de aparelho</a>
             </div>
         </div>

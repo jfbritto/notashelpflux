@@ -21,11 +21,20 @@ final class LoginPendente
     /** Tempo para digitar o código depois da senha. */
     public const MINUTOS = 10;
 
-    /** Códigos errados seguidos antes de voltar para a senha. */
-    public const TENTATIVAS = 5;
-
-    /** Quanto tempo o usuário fica sem tentar depois disso. */
-    public const SEGUNDOS_DE_ESPERA = 900;
+    /**
+     * Os dois limites de código errado, por usuário (e não por IP: quem tem
+     * a senha abre quantas sessões quiser). Cinco seguidos seguram 15 min;
+     * vinte no dia seguram até o dia seguinte. Só o primeiro deixaria 480
+     * chutes por dia, perto de 40% de chance de acertar em um ano com três
+     * códigos valendo por vez (revisão de 11/12/2026); com o segundo são 20
+     * por dia, perto de 2% num ano, e cada chute fica no histórico.
+     *
+     * @var array<string, array{0: int, 1: int}> prefixo => [tentativas, segundos]
+     */
+    private const LIMITES = [
+        'dois-fatores' => [5, 900],
+        'dois-fatores-dia' => [20, 86400],
+    ];
 
     private const CHAVE = 'login_pendente';
 
@@ -77,18 +86,66 @@ final class LoginPendente
         return $segredo;
     }
 
-    public static function chaveDoLimite(User $usuario): string
+    /**
+     * Conta a tentativa ANTES de conferir o código, e diz se ela ainda cabe
+     * no limite. Contar depois deixava duas brechas (revisão de 11/12/2026):
+     * um erro no meio (o histórico recusado pelo banco) pulava a conta, e
+     * várias requisições juntas passavam todas pela mesma checagem.
+     */
+    public static function tentar(User $usuario): bool
     {
-        return 'dois-fatores:'.$usuario->getKey();
+        $cabe = true;
+        foreach (self::LIMITES as $prefixo => [$tentativas, $segundos]) {
+            $cabe = RateLimiter::hit(self::chave($prefixo, $usuario), $segundos) <= $tentativas && $cabe;
+        }
+
+        return $cabe;
     }
 
     public static function bloqueado(User $usuario): bool
     {
-        return RateLimiter::tooManyAttempts(self::chaveDoLimite($usuario), self::TENTATIVAS);
+        foreach (self::LIMITES as $prefixo => [$tentativas]) {
+            if (RateLimiter::tooManyAttempts(self::chave($prefixo, $usuario), $tentativas)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    public static function minutosDeEspera(User $usuario): int
+    /** O código certo zera a conta, e a senha nova também (quem a trocou é o dono). */
+    public static function liberar(User $usuario): void
     {
-        return max(1, (int) ceil(RateLimiter::availableIn(self::chaveDoLimite($usuario)) / 60));
+        foreach (array_keys(self::LIMITES) as $prefixo) {
+            RateLimiter::clear(self::chave($prefixo, $usuario));
+        }
+    }
+
+    /** "15 minutos", "3 horas": o tempo até o limite que segura soltar. */
+    public static function espera(User $usuario): string
+    {
+        $segundos = 0;
+        foreach (self::LIMITES as $prefixo => [$tentativas]) {
+            $chave = self::chave($prefixo, $usuario);
+            if (RateLimiter::tooManyAttempts($chave, $tentativas)) {
+                $segundos = max($segundos, RateLimiter::availableIn($chave));
+            }
+        }
+
+        $minutos = max(1, (int) ceil($segundos / 60));
+
+        return $minutos < 60
+            ? $minutos.($minutos === 1 ? ' minuto' : ' minutos')
+            : (int) ceil($minutos / 60).' horas';
+    }
+
+    public static function mensagemDeBloqueio(User $usuario): string
+    {
+        return 'Muitos códigos errados. Espere '.self::espera($usuario).' e entre de novo.';
+    }
+
+    private static function chave(string $prefixo, User $usuario): string
+    {
+        return $prefixo.':'.$usuario->getKey();
     }
 }

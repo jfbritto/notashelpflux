@@ -85,13 +85,21 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   todos). A senha certa leva ao código do aplicativo autenticador, ainda
   sem autenticar (`LoginPendente`, 10 min); quem não ligou liga ali, só com
   a senha. O `DoisFatoresController` abre a sessão e grava nela a
-  `DoisFatores::marca`, que o `ExigeDoisFatores` confere em toda tela:
-  sessão sem ela (de antes do 2FA, ou de outro aparelho depois de trocar
-  ou zerar) sai. Não há "lembrar de mim". O segredo e os códigos de
-  recuperação são cifrados com o `APP_KEY`; o mesmo código não vale duas
-  vezes (`dois_fatores_ultimo_passo`, com a linha travada), e cinco errados
-  seguram o usuário 15 min. O código errado depois da senha certa fica em
-  `acessos`, e o perfil avisa. Quem perdeu o celular e os códigos: o master
+  `DoisFatores::marca` (do segredo cifrado e do hash da senha), que o
+  `ExigeDoisFatores` confere em toda tela: sessão sem ela (de antes do 2FA,
+  ou de outro aparelho depois de trocar o aparelho, zerar ou trocar a
+  senha) sai; quem muda a própria marca chama `DoisFatores::marcarSessao`.
+  Não há "lembrar de mim". O segredo e os códigos de recuperação são
+  cifrados com o `APP_KEY`, também na sessão; o mesmo código não vale duas
+  vezes (`dois_fatores_ultimo_passo`, com a linha travada, e o `ligar`
+  também trava). O limite de código errado é por usuário, cinco em 15 min e
+  vinte no dia (`LoginPendente::tentar`), e conta a tentativa ANTES de
+  conferir: contando depois, um erro no meio pulava a conta (a revisão
+  achou o User-Agent com byte inválido derrubando o histórico). Gerar
+  códigos e trocar de aparelho pedem a senha confirmada e o código atual. O
+  código errado depois da senha certa fica em `acessos`, e o perfil avisa.
+  Senha nova (pelo dono, pelo master ou pelo "esqueci") solta o limite.
+  Quem perdeu o celular e os códigos: o master
   zera na aba Usuários (nunca o próprio nem o da plataforma) ou o
   `usuario:zerar-dois-fatores`. A senha tem 12 caracteres ou mais, e em
   produção não pode estar entre as vazadas (Have I Been Pwned, só o começo

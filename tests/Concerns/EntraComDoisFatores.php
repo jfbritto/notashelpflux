@@ -46,7 +46,7 @@ trait EntraComDoisFatores
             ->assertRedirect(route('dois-fatores.codigos'))
             ->assertSessionHasNoErrors();
 
-        return session('codigos_de_recuperacao');
+        return DoisFatores::decifrarCodigos(session(DoisFatores::CODIGOS_NA_SESSAO));
     }
 
     /**

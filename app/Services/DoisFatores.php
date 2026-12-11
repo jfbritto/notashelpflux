@@ -7,6 +7,9 @@ use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -33,6 +36,9 @@ final class DoisFatores
 
     /** Onde a sessão guarda a marca do código certo (ExigeDoisFatores). */
     public const CHAVE_DA_SESSAO = 'dois_fatores_marca';
+
+    /** Onde os códigos de recuperação esperam a tela que os mostra, cifrados. */
+    public const CODIGOS_NA_SESSAO = 'codigos_de_recuperacao';
 
     /** Sem 0, O, 1 e I, que se confundem no papel. */
     private const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -134,29 +140,51 @@ final class DoisFatores
     }
 
     /**
-     * Liga (ou troca) o aplicativo do usuário depois de conferir um código
-     * do segredo novo. Devolve os códigos de recuperação novos, para mostrar
-     * uma vez, ou null se o código não confere.
+     * Liga o aplicativo, ou troca de aparelho (`$trocando`), depois de
+     * conferir um código do segredo novo. Devolve os códigos de recuperação
+     * novos, para mostrar uma vez, ou null se o código não confere.
+     *
+     * Com a linha travada, como o conferir (revisão de 11/12/2026): no
+     * clique duplo, o segundo pedido vê o segredo já gravado e o código já
+     * usado, e não grava outro jogo de códigos por cima do que a tela
+     * mostrou. No primeiro login, quem já ligou por outra sessão não é
+     * sobrescrito.
      *
      * @return list<string>|null
      */
-    public static function ligar(User $usuario, string $segredo, string $codigo): ?array
+    public static function ligar(User $usuario, string $segredo, string $codigo, bool $trocando = false): ?array
     {
-        $passo = self::passoDoCodigo($segredo, $codigo);
-        if ($passo === null) {
-            return null;
-        }
+        return DB::transaction(function () use ($usuario, $segredo, $codigo, $trocando) {
+            $travado = User::query()->whereKey($usuario->getKey())->lockForUpdate()->first();
+            if ($travado === null) {
+                return null;
+            }
 
-        $codigos = self::novosCodigos();
+            $mesmoSegredo = $travado->temDoisFatores() && hash_equals((string) $travado->dois_fatores_segredo, $segredo);
+            if (! $trocando && $travado->temDoisFatores() && ! $mesmoSegredo) {
+                return null;
+            }
 
-        $usuario->forceFill([
-            'dois_fatores_segredo' => $segredo,
-            'dois_fatores_confirmado_em' => now(),
-            'dois_fatores_ultimo_passo' => $passo,
-            'dois_fatores_recuperacao' => array_map(self::normalizar(...), $codigos),
-        ])->save();
+            $passo = self::passoDoCodigo($segredo, $codigo, $mesmoSegredo ? $travado->dois_fatores_ultimo_passo : null);
+            if ($passo === null) {
+                return null;
+            }
 
-        return $codigos;
+            $codigos = self::novosCodigos();
+
+            $travado->forceFill([
+                'dois_fatores_segredo' => $segredo,
+                'dois_fatores_confirmado_em' => now(),
+                'dois_fatores_ultimo_passo' => $passo,
+                'dois_fatores_recuperacao' => array_map(self::normalizar(...), $codigos),
+            ])->save();
+
+            // Quem chamou segue com o usuário como ficou no banco (a marca
+            // da sessão sai dele).
+            $usuario->setRawAttributes($travado->getAttributes(), true);
+
+            return $codigos;
+        });
     }
 
     /**
@@ -188,16 +216,53 @@ final class DoisFatores
 
     /**
      * A marca que a sessão guarda depois do código certo. Sai do segredo
-     * cifrado, que muda a cada vez que o aplicativo é ligado: trocar de
-     * aparelho ou zerar derruba as outras sessões na tela seguinte.
+     * cifrado, que muda a cada vez que o aplicativo é ligado, e do hash da
+     * senha: trocar de aparelho, zerar ou trocar a senha derruba as outras
+     * sessões na tela seguinte (a senha entrou na revisão de 11/12/2026: uma
+     * sessão roubada sobrevivia à senha nova). Quem troca a própria senha
+     * ganha a marca nova na sessão dele (marcarSessao).
      */
     public static function marca(User $usuario): ?string
     {
-        $cifrado = $usuario->getAttributes()['dois_fatores_segredo'] ?? null;
+        $atributos = $usuario->getAttributes();
+        $cifrado = $atributos['dois_fatores_segredo'] ?? null;
 
         return $cifrado === null || ! $usuario->temDoisFatores()
             ? null
-            : hash('sha256', $usuario->getKey().'|'.$cifrado);
+            : hash('sha256', $usuario->getKey().'|'.$cifrado.'|'.($atributos['password'] ?? ''));
+    }
+
+    /** A sessão de quem pede segue valendo depois de mudar a própria marca. */
+    public static function marcarSessao(Request $request, User $usuario): void
+    {
+        $request->session()->put(self::CHAVE_DA_SESSAO, self::marca($usuario));
+    }
+
+    /**
+     * Os códigos de recuperação vão à tela que os mostra pela sessão, que
+     * fica no banco: cifrados, como o segredo (revisão de 11/12/2026).
+     *
+     * @param  list<string>  $codigos
+     */
+    public static function cifrarCodigos(array $codigos): string
+    {
+        return Crypt::encrypt($codigos);
+    }
+
+    /** @return list<string>|null */
+    public static function decifrarCodigos(mixed $cifrados): ?array
+    {
+        if (! is_string($cifrados)) {
+            return null;
+        }
+
+        try {
+            $codigos = Crypt::decrypt($cifrados);
+        } catch (DecryptException) {
+            return null;
+        }
+
+        return is_array($codigos) && $codigos !== [] ? array_values($codigos) : null;
     }
 
     /** @return list<string> no formato ABCDE-FGHJK */

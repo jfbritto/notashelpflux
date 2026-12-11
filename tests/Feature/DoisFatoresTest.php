@@ -6,6 +6,7 @@ use App\Models\Acesso;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Services\DoisFatores;
+use App\Support\LoginPendente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +111,48 @@ class DoisFatoresTest extends TestCase
         $this->entrarComCodigo($usuario);
     }
 
+    /**
+     * Achado na revisão (11/12/2026): o User-Agent com byte inválido fazia o
+     * MySQL recusar o histórico, e o erro saía antes de contar a tentativa.
+     * Quem tinha a senha chutava códigos sem limite e sem deixar rastro.
+     */
+    public function test_navegador_com_bytes_invalidos_nao_escapa_do_limite_nem_do_historico(): void
+    {
+        $usuario = User::factory()->create();
+        $this->withHeaders(['User-Agent' => "Mozilla \xff\xfe"]);
+        $this->post(route('login'), ['email' => $usuario->email, 'password' => 'password']);
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->post(route('login.codigo'), ['codigo' => '000000'])->assertSessionHasErrors('codigo');
+        }
+        $this->post(route('login.codigo'), ['codigo' => '000000'])->assertRedirect(route('login'));
+
+        $this->assertSame(5, $usuario->acessos()->where('evento', 'codigo_errado')->count());
+        $this->assertTrue(LoginPendente::bloqueado($usuario));
+    }
+
+    public function test_vinte_codigos_errados_no_dia_seguram_o_usuario_ate_o_dia_seguinte(): void
+    {
+        $usuario = User::factory()->create();
+
+        for ($rodada = 0; $rodada < 4; $rodada++) {
+            $this->post(route('login'), ['email' => $usuario->email, 'password' => 'password']);
+            for ($i = 0; $i < 5; $i++) {
+                $this->post(route('login.codigo'), ['codigo' => '000000']);
+            }
+            $this->travel(16)->minutes();
+        }
+
+        $this->post(route('login'), ['email' => $usuario->email, 'password' => 'password']);
+        $this->post(route('login.codigo'), ['codigo' => $this->codigoDoAplicativo($usuario)])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->travel(1)->days();
+        $this->entrarComCodigo($usuario);
+    }
+
     public function test_o_login_pendente_vence_em_dez_minutos(): void
     {
         $usuario = User::factory()->create();
@@ -172,8 +215,11 @@ class DoisFatoresTest extends TestCase
         $linha = DB::table('users')->where('id', $usuario->id)->first();
         $this->assertStringNotContainsString($segredo, $linha->dois_fatores_segredo);
 
-        $codigos = session('codigos_de_recuperacao');
+        // Na sessão, que fica no banco, os códigos vão cifrados.
+        $this->assertIsString(session(DoisFatores::CODIGOS_NA_SESSAO));
+        $codigos = DoisFatores::decifrarCodigos(session(DoisFatores::CODIGOS_NA_SESSAO));
         $this->assertCount(8, $codigos);
+        $this->assertStringNotContainsString($codigos[0], session(DoisFatores::CODIGOS_NA_SESSAO));
         $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/', $codigos[0]);
         $this->assertStringNotContainsString(str_replace('-', '', $codigos[0]), $linha->dois_fatores_recuperacao);
 
@@ -245,8 +291,16 @@ class DoisFatoresTest extends TestCase
         $this->get(route('dois-fatores.trocar'))->assertOk()->assertSee('data-qr-code', false);
         $novo = Crypt::decryptString(session('dois_fatores_novo_segredo'));
 
-        $this->post(route('dois-fatores.trocar'), ['codigo' => '000000'])->assertSessionHasErrors('codigo');
-        $this->post(route('dois-fatores.trocar'), ['codigo' => DoisFatores::codigoDoPasso($novo, DoisFatores::passoAtual())])
+        $codigoNovo = DoisFatores::codigoDoPasso($novo, DoisFatores::passoAtual());
+        $this->post(route('dois-fatores.trocar'), ['codigo' => '000000', 'codigo_atual' => $this->codigoDoAplicativo($usuario)])
+            ->assertSessionHasErrors('codigo');
+        // Sem o código do aparelho atual, a senha confirmada não basta.
+        $this->post(route('dois-fatores.trocar'), ['codigo' => $codigoNovo])->assertSessionHasErrors('codigo_atual');
+        $this->post(route('dois-fatores.trocar'), ['codigo' => $codigoNovo, 'codigo_atual' => '000000'])
+            ->assertSessionHasErrors(['codigo_atual' => 'Esse código não confere. Digite o código que o aplicativo atual mostra agora, ou um dos seus códigos de recuperação.']);
+        $this->assertNotSame($novo, $usuario->fresh()->dois_fatores_segredo);
+
+        $this->post(route('dois-fatores.trocar'), ['codigo' => $codigoNovo, 'codigo_atual' => $this->codigoDoAplicativo($usuario->fresh())])
             ->assertRedirect(route('dois-fatores.codigos'));
 
         $this->assertSame($novo, $usuario->fresh()->dois_fatores_segredo);
@@ -264,9 +318,11 @@ class DoisFatoresTest extends TestCase
         $usuario = User::factory()->semDoisFatores()->create(['email' => 'nova@velunora.test']);
         $velhos = $this->entrarLigandoOAplicativo('nova@velunora.test', 'password');
 
-        $this->withSession(['auth.password_confirmed_at' => time()])
-            ->post(route('dois-fatores.novos-codigos'))->assertRedirect(route('dois-fatores.codigos'));
-        $novos = session('codigos_de_recuperacao');
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $this->post(route('dois-fatores.novos-codigos'))->assertSessionHasErrors('codigo_atual');
+        // Sem o celular, um código de recuperação serve de código atual.
+        $this->post(route('dois-fatores.novos-codigos'), ['codigo_atual' => $velhos[1]])->assertRedirect(route('dois-fatores.codigos'));
+        $novos = DoisFatores::decifrarCodigos(session(DoisFatores::CODIGOS_NA_SESSAO));
         $this->assertCount(8, $novos);
         $this->assertEmpty(array_intersect($velhos, $novos));
 
@@ -275,6 +331,79 @@ class DoisFatoresTest extends TestCase
         $this->post(route('login.codigo'), ['codigo' => $velhos[0]])->assertSessionHasErrors('codigo');
         $this->post(route('login.codigo'), ['codigo' => $novos[0]])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($usuario);
+    }
+
+    public function test_o_codigo_atual_errado_no_perfil_conta_no_mesmo_limite_do_login(): void
+    {
+        $usuario = User::factory()->create();
+        $this->actingAs($usuario)->withSession(['auth.password_confirmed_at' => time()]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('dois-fatores.novos-codigos'), ['codigo_atual' => '000000'])->assertSessionHasErrors('codigo_atual');
+        }
+        $this->post(route('dois-fatores.novos-codigos'), ['codigo_atual' => $this->codigoDoAplicativo($usuario)])
+            ->assertSessionHasErrors(['codigo_atual' => 'Muitos códigos errados. Espere 15 minutos e entre de novo.']);
+        $this->assertSame(5, $usuario->acessos()->where('evento', 'codigo_errado')->count());
+    }
+
+    public function test_trocar_a_propria_senha_mantem_esta_sessao_e_derruba_as_outras(): void
+    {
+        $usuario = User::factory()->create();
+        $marcaVelha = DoisFatores::marca($usuario);
+
+        $this->actingAs($usuario)->put(route('password.update'), [
+            'current_password' => 'password', 'password' => 'senha-nova-de-12', 'password_confirmation' => 'senha-nova-de-12',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('painel'))->assertOk();
+
+        auth()->guard('web')->logout();
+        $this->be($usuario->fresh())->withSession([DoisFatores::CHAVE_DA_SESSAO => $marcaVelha])
+            ->get(route('painel'))->assertRedirect(route('login'));
+    }
+
+    public function test_a_senha_nova_pelo_master_derruba_a_sessao_e_solta_o_limite(): void
+    {
+        $master = User::factory()->create(['papel' => 'admin']);
+        $emissora = User::factory()->create(['papel' => 'emissor']);
+        $marcaDela = DoisFatores::marca($emissora);
+
+        // Alguém com a senha antiga chutou até travar a conta dela.
+        $this->post(route('login'), ['email' => $emissora->email, 'password' => 'password']);
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login.codigo'), ['codigo' => '000000']);
+        }
+        $this->assertTrue(LoginPendente::bloqueado($emissora));
+
+        $this->actingAs($master)->withSession(['auth.password_confirmed_at' => time()])
+            ->put(route('usuarios.update', $emissora), [
+                'name' => $emissora->name, 'email' => $emissora->email, 'papel' => 'emissor',
+                'password' => 'senha-nova-de-12', 'password_confirmation' => 'senha-nova-de-12',
+            ])->assertSessionHasNoErrors();
+
+        $this->assertFalse(LoginPendente::bloqueado($emissora));
+        auth()->guard('web')->logout();
+        $this->be($emissora->fresh())->withSession([DoisFatores::CHAVE_DA_SESSAO => $marcaDela])
+            ->get(route('painel'))->assertRedirect(route('login'));
+        $this->entrarComCodigo($emissora->fresh(), 'senha-nova-de-12');
+    }
+
+    public function test_o_clique_duplo_ao_ligar_nao_grava_dois_jogos_de_codigos(): void
+    {
+        $usuario = User::factory()->semDoisFatores()->create();
+        $segredo = DoisFatores::novoSegredo();
+        $codigo = DoisFatores::codigoDoPasso($segredo, DoisFatores::passoAtual());
+
+        $primeiros = DoisFatores::ligar($usuario, $segredo, $codigo);
+        $gravados = $usuario->fresh()->dois_fatores_recuperacao;
+
+        $this->assertNull(DoisFatores::ligar(User::find($usuario->id), $segredo, $codigo));
+        $this->assertSame($gravados, $usuario->fresh()->dois_fatores_recuperacao);
+        $this->assertCount(8, $primeiros);
+
+        // Quem ligou por outra sessão com outro segredo não é sobrescrito.
+        $outro = DoisFatores::novoSegredo();
+        $this->assertNull(DoisFatores::ligar(User::find($usuario->id), $outro, DoisFatores::codigoDoPasso($outro, DoisFatores::passoAtual())));
+        $this->assertSame($segredo, $usuario->fresh()->dois_fatores_segredo);
     }
 
     public function test_o_master_zera_o_de_outro_usuario_mas_nao_o_proprio_nem_o_da_plataforma(): void

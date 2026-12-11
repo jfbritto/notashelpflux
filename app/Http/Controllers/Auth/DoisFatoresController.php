@@ -10,7 +10,6 @@ use App\Support\LoginPendente;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 /**
@@ -50,6 +49,10 @@ class DoisFatoresController extends Controller
         }
 
         $request->validate(['codigo' => ['required', 'string', 'max:20']], ['codigo.required' => 'Digite o código.']);
+
+        if (! LoginPendente::tentar($usuario)) {
+            return $this->bloqueado($request, $usuario);
+        }
 
         $como = DoisFatores::conferir($usuario, (string) $request->input('codigo'));
 
@@ -112,6 +115,10 @@ class DoisFatoresController extends Controller
 
         $request->validate(['codigo' => ['required', 'string', 'max:20']], ['codigo.required' => 'Digite o código.']);
 
+        if (! LoginPendente::tentar($usuario)) {
+            return $this->bloqueado($request, $usuario);
+        }
+
         $segredo = LoginPendente::segredoNovo($request, DoisFatores::novoSegredo(...));
         $codigos = DoisFatores::ligar($usuario, $segredo, (string) $request->input('codigo'));
 
@@ -120,7 +127,7 @@ class DoisFatoresController extends Controller
         }
 
         return $this->entrar($request, $usuario, 'ligou_dois_fatores', route('dois-fatores.codigos'))
-            ->with('codigos_de_recuperacao', $codigos);
+            ->with(DoisFatores::CODIGOS_NA_SESSAO, DoisFatores::cifrarCodigos($codigos));
     }
 
     /**
@@ -129,7 +136,7 @@ class DoisFatoresController extends Controller
      */
     private function entrar(Request $request, User $usuario, string $evento, ?string $destino = null): RedirectResponse
     {
-        RateLimiter::clear(LoginPendente::chaveDoLimite($usuario));
+        LoginPendente::liberar($usuario);
 
         Auth::guard('web')->login($usuario);
         $request->session()->regenerate();
@@ -145,10 +152,9 @@ class DoisFatoresController extends Controller
             : redirect()->intended(route('painel', absolute: false));
     }
 
+    /** A tentativa já foi contada (LoginPendente::tentar). */
     private function errou(Request $request, User $usuario): RedirectResponse
     {
-        RateLimiter::hit(LoginPendente::chaveDoLimite($usuario), LoginPendente::SEGUNDOS_DE_ESPERA);
-
         if (LoginPendente::bloqueado($usuario)) {
             return $this->bloqueado($request, $usuario);
         }
@@ -159,11 +165,8 @@ class DoisFatoresController extends Controller
     private function bloqueado(Request $request, User $usuario): RedirectResponse
     {
         LoginPendente::esquecer($request);
-        $minutos = LoginPendente::minutosDeEspera($usuario);
 
-        return redirect()->route('login')->withErrors([
-            'email' => "Muitos códigos errados. Espere {$minutos} minutos e entre de novo.",
-        ]);
+        return redirect()->route('login')->withErrors(['email' => LoginPendente::mensagemDeBloqueio($usuario)]);
     }
 
     private function deVoltaAoLogin(): RedirectResponse
