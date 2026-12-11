@@ -102,6 +102,11 @@ return [
     'uploaded' => 'O envio de :attribute falhou.',
     'url' => ':attribute precisa ser uma URL válida.',
 
+    // As regras do Password::defaults (AppServiceProvider).
+    'password' => [
+        'uncompromised' => 'Essa senha já apareceu em vazamentos na internet. Escolha outra.',
+    ],
+
     'custom' => [
         'password' => [
             'min' => 'A senha precisa ter pelo menos :min caracteres.',

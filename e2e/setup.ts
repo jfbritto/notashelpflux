@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { PASTA_DAS_SESSOES } from './helpers/auth';
 
 /**
  * Banco do E2E do zero a cada rodada, com o usuário de senha conhecida.
@@ -21,6 +23,9 @@ const ambiente = {
 };
 
 export default function globalSetup() {
+  // As sessões guardadas pelo entrarComo são do banco que vai ser apagado.
+  rmSync(PASTA_DAS_SESSOES, { recursive: true, force: true });
+
   execSync('php artisan migrate:fresh --force --seed --seeder=Database\\\\Seeders\\\\E2ESeeder', {
     env: ambiente,
     stdio: 'inherit',

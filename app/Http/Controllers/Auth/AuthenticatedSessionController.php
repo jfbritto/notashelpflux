@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Support\LoginPendente;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,11 +25,13 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $usuario = $request->usuarioDasCredenciais();
 
-        $request->session()->regenerate();
+        // A senha certa ainda não abre a sessão: falta o código do
+        // aplicativo, ou ligar o aplicativo para quem ainda não ligou.
+        LoginPendente::iniciar($request, $usuario);
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()->route($usuario->temDoisFatores() ? 'login.codigo' : 'login.dois-fatores');
     }
 
     /**

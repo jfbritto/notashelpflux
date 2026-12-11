@@ -189,7 +189,19 @@ php artisan usuario:criar "João" jf.britto0@gmail.com --papel=admin
 php artisan usuario:criar "<nome>" <email> --papel=emissor
 ```
 
-A senha aparece uma vez só, na saída do comando.
+A senha aparece uma vez só, na saída do comando. No primeiro login a pessoa
+liga a verificação em duas etapas (desde 11/12/2026, obrigatória): lê o QR
+code com o aplicativo autenticador e guarda os códigos de recuperação.
+
+Quem perdeu o celular e os códigos de recuperação volta a ligar o
+aplicativo no próximo login, só com a senha, depois de:
+
+```bash
+php artisan usuario:zerar-dois-fatores <email>
+```
+
+Na tela, o master faz o mesmo pelos usuários da empresa dele (aba
+Usuários, "Zerar 2 etapas"), menos o dele e o de quem é da plataforma.
 
 2. **Emitir uma nota de nutrição de verdade e conferir campo a campo** contra a
    DANFSe de 06/08/2026: código de tributação (04.10.01), item da lista (4.10),

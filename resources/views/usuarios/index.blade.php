@@ -30,6 +30,7 @@
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Papel</th>
                                 <th class="whitespace-nowrap px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Notas emitidas</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Situação</th>
+                                <th class="whitespace-nowrap px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Duas etapas</th>
                                 <th class="px-6 py-3"></th>
                             </tr>
                         </thead>
@@ -58,10 +59,24 @@
                                             <span class="text-gray-500">Desativado em {{ $usuario->desativado_em->setTimezone('America/Sao_Paulo')->format('d/m/Y') }}</span>
                                         @endif
                                     </td>
+                                    <td class="whitespace-nowrap px-6 py-4 text-xs">
+                                        @if($usuario->temDoisFatores())
+                                            <span class="text-emerald-700">Ligada</span>
+                                        @else
+                                            <span class="text-amber-700" title="Liga no próximo login">Pendente</span>
+                                        @endif
+                                    </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right">
                                         <div class="flex items-center justify-end gap-3">
                                             <a href="{{ route('usuarios.edit', $usuario) }}" class="text-xs font-medium text-gray-500 hover:text-emerald-700">Editar</a>
                                             @unless($usuario->is($eu))
+                                                @if($usuario->temDoisFatores() && ! $usuario->plataforma)
+                                                    <form method="POST" action="{{ route('usuarios.zerar-dois-fatores', $usuario) }}"
+                                                          onsubmit="return confirm('Zerar a verificação em duas etapas de {{ addslashes($usuario->name) }}? Use quando ele perder o celular e os códigos: no próximo login ele liga o aplicativo de novo, só com a senha.')">
+                                                        @csrf
+                                                        <button type="submit" class="text-xs font-medium text-gray-500 hover:text-amber-700">Zerar 2 etapas</button>
+                                                    </form>
+                                                @endif
                                                 @if($usuario->estaAtivo())
                                                     <form method="POST" action="{{ route('usuarios.desativar', $usuario) }}"
                                                           onsubmit="return confirm('Desativar o acesso de {{ addslashes($usuario->name) }}? Ele sai na hora e não entra mais, até ser reativado.')">

@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\EntraComDoisFatores;
 use Tests\TestCase;
 
 /**
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 class UsuariosTest extends TestCase
 {
-    use RefreshDatabase;
+    use EntraComDoisFatores, RefreshDatabase;
 
     private User $master;
 
@@ -51,8 +52,8 @@ class UsuariosTest extends TestCase
         $this->assertSame('emissor', $brunelli->papel);
         $this->assertTrue(Hash::check('senha-inicial-1', $brunelli->password));
 
-        auth()->logout();
-        $this->post(route('login'), ['email' => 'brunelli@velunora.test', 'password' => 'senha-inicial-1'])->assertRedirect();
+        // No primeiro login ela liga o aplicativo autenticador.
+        $this->entrarLigandoOAplicativo('brunelli@velunora.test', 'senha-inicial-1');
         $this->assertAuthenticatedAs($brunelli);
     }
 
@@ -135,11 +136,9 @@ class UsuariosTest extends TestCase
             ->assertSessionHasErrors(['email' => 'Este acesso está desativado. Fale com o administrador da plataforma.']);
         $this->assertGuest();
 
-        // Reativado, entra com a mesma senha.
+        // Reativado, entra com a mesma senha (e o código do aplicativo).
         $this->comoMaster()->post(route('usuarios.reativar', $brunelli))->assertSessionHas('sucesso');
-        auth()->logout();
-        $this->post(route('login'), ['email' => $brunelli->email, 'password' => 'senha-dela-123']);
-        $this->assertAuthenticatedAs($brunelli->fresh());
+        $this->entrarComCodigo($brunelli->fresh(), 'senha-dela-123');
     }
 
     public function test_a_lista_mostra_papel_notas_e_situacao(): void

@@ -78,6 +78,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/usuarios/{usuario}', [UsuarioController::class, 'update'])->name('usuarios.update');
         Route::post('/usuarios/{usuario}/desativar', [UsuarioController::class, 'desativar'])->name('usuarios.desativar');
         Route::post('/usuarios/{usuario}/reativar', [UsuarioController::class, 'reativar'])->name('usuarios.reativar');
+        Route::post('/usuarios/{usuario}/zerar-dois-fatores', [UsuarioController::class, 'zerarDoisFatores'])->name('usuarios.zerar-dois-fatores');
     });
 
     // A aba Empresas, da plataforma (multiempresa, decisão 7): o cadastro

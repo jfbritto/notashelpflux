@@ -62,6 +62,14 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   serviços do município) e o primeiro master. A plataforma não vê as notas
   dos clientes. Ainda não há empresa cliente: o próximo passo é o piloto.
 
+- **Verificação em duas etapas** (11/12/2026), obrigatória para todos:
+  depois da senha, o código do aplicativo autenticador (ou um dos oito
+  códigos de recuperação). Quem ainda não ligou liga no primeiro login. O
+  perfil mostra os últimos acessos e avisa do código errado depois da senha
+  certa; o master zera o de quem perdeu o celular (aba Usuários), e o
+  `php artisan usuario:zerar-dois-fatores email` zera qualquer um. Senha de
+  12 caracteres ou mais, fora das vazadas em produção, e HSTS.
+
 - **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
   (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
   preenche o cliente pela Receita (BrasilAPI, com o minhareceita.org de

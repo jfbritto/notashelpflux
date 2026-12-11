@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -47,6 +48,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('plataforma', fn (User $usuario) => $usuario->ehDaPlataforma());
         // Cancelar, verificar e repetir: o mesmo recorte da lista.
         Gate::define('gerir-nota', fn (User $usuario, Nota $nota) => $nota->estaVisivelPara($usuario));
+
+        // Senha de 12 caracteres para cima (11/12/2026), e em produção também
+        // fora das que já vazaram: o Laravel manda ao Have I Been Pwned só
+        // os cinco primeiros caracteres do hash SHA-1, nunca a senha. Fora da
+        // produção não há essa consulta, para nenhum teste depender da rede.
+        Password::defaults(fn () => $this->app->isProduction()
+            ? Password::min(12)->uncompromised()
+            : Password::min(12));
 
         // Limite da API dos SaaS, por APLICAÇÃO e não por IP: os SaaS rodam
         // na mesma VPS e sairiam pelo mesmo endereço. 120 por minuto folga

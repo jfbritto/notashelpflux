@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Empresa;
 use App\Models\User;
+use App\Services\DoisFatores;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -34,7 +35,21 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // Com o aplicativo ligado, como todo usuário depois do primeiro
+            // login (11/12/2026). O teste que precisa do primeiro login usa
+            // semDoisFatores().
+            'dois_fatores_segredo' => DoisFatores::novoSegredo(),
+            'dois_fatores_confirmado_em' => now(),
         ];
+    }
+
+    /** Quem ainda não ligou o aplicativo: o login pede para ligar. */
+    public function semDoisFatores(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'dois_fatores_segredo' => null,
+            'dois_fatores_confirmado_em' => null,
+        ]);
     }
 
     /**

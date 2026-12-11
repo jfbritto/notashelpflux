@@ -59,6 +59,14 @@
                 @endif
             @endcan
 
+            {{-- O que o login avisa ao entrar, como o código de recuperação
+                 gasto (DoisFatoresController). --}}
+            @if(session('aviso_de_acesso'))
+                <div class="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+                    <p class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-aviso-de-acesso>{{ session('aviso_de_acesso') }}</p>
+                </div>
+            @endif
+
             <!-- Page Content -->
             <main>
                 {{ $slot }}
