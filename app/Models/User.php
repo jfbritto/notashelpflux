@@ -48,6 +48,26 @@ class User extends Authenticatable
         return $this->papel === 'admin';
     }
 
+    /**
+     * A equipe da HelpFlux que cadastra empresas, perfis e o primeiro master
+     * de cada uma (multiempresa, decisão 7). É uma marca fora do Fillable:
+     * só o comando `usuario:plataforma` a liga. Vale só para master ativo
+     * da HelpFlux: a aba alcança a HelpFlux também (os perfis dela), e um
+     * emissor com a marca passaria a mexer no que o papel dele não alcança.
+     * Tirar o master ou desativar tira a plataforma junto.
+     *
+     * A plataforma não vê as notas dos clientes (11/12/2026, a proposta do
+     * desenho): as telas dela mostram empresa, perfis e usuários, e as notas
+     * de quem é da plataforma continuam as da HelpFlux.
+     */
+    public function ehDaPlataforma(): bool
+    {
+        return $this->plataforma === true
+            && (int) $this->empresa_id === Empresa::PRINCIPAL
+            && $this->ehAdmin()
+            && $this->estaAtivo();
+    }
+
     public function rotuloDoPapel(): string
     {
         return self::PAPEIS[$this->papel][0] ?? $this->papel;
@@ -75,6 +95,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'desativado_em' => 'datetime',
+            'plataforma' => 'boolean',
         ];
     }
 }

@@ -64,9 +64,15 @@ return [
                 // nosso primeiro desenho, conferido na página oficial em
                 // 09/12/2026; a Notaas emitiu por ele até essa data.
                 'sefin_101' => 'https://sefin.nfse.gov.br/SefinNacional',
+                // A parametrização dos municípios no ADN (convênio e
+                // serviços), que o cadastro de empresa e de perfil confere
+                // (ParametrizacaoMunicipal). Lida com o certificado da
+                // HelpFlux em 10 e 11/12/2026, também para outros municípios.
+                'parametrizacao' => 'https://adn.nfse.gov.br/parametrizacao',
             ],
             'producao_restrita' => [
                 'sefin' => 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional',
+                'parametrizacao' => 'https://adn.producaorestrita.nfse.gov.br/parametrizacao',
             ],
         ],
         /*

@@ -50,13 +50,17 @@ No ar em notas.helpflux.com.br desde agosto/2026.
 
 - **Multiempresa, fase 1** (10/12/2026): o emitente é a empresa da nota
   (tabela `empresas`; a HelpFlux é a nº 1), e cada empresa só alcança as
-  próprias notas, usuários, aplicações e certificados. Na tela nada mudou;
-  ainda não há cadastro de outra empresa
+  próprias notas, usuários, aplicações e certificados
   ([desenho](docs/superpowers/specs/2026-12-10-multiempresa.md)). Na fase
-  2 (10/12/2026), o certificado A1, a série e o contador da DPS passaram a
+  2 (10 e 11/12/2026), o certificado A1, a série e o contador da DPS passaram a
   ser de cada empresa, a Notaas ficou só para a HelpFlux, e os perfis de
   serviço saíram do `config/fiscal.php` para o banco (tabela `perfis`, um
-  conjunto por empresa), com os da HelpFlux iguais.
+  conjunto por empresa), com os da HelpFlux iguais. Desde 11/12/2026 a
+  aba **Empresas**, de quem é da plataforma (`php artisan
+  usuario:plataforma email`), cadastra a empresa cliente (com o convênio do
+  município conferido no ADN), os perfis dela (com o cTribNac conferido nos
+  serviços do município) e o primeiro master. A plataforma não vê as notas
+  dos clientes. Ainda não há empresa cliente: o próximo passo é o piloto.
 
 - **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
   (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado

@@ -49,6 +49,8 @@ class IsolamentoEntreEmpresasTest extends TestCase
 
     private Nota $notaDaHelpflux;
 
+    private Perfil $perfilDaQuintavale;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -58,7 +60,7 @@ class IsolamentoEntreEmpresasTest extends TestCase
         $q = ['empresa_id' => $this->quintavale->id];
         // Os perfis levam o nome no rótulo: a varredura das rotas pega o
         // perfil de uma empresa aparecendo na tela da outra.
-        Perfil::factory()->create($q + ['rotulo' => 'Software Quintavale']);
+        $this->perfilDaQuintavale = Perfil::factory()->create($q + ['rotulo' => 'Software Quintavale']);
         Perfil::factory()->create($q + [
             'chave' => 'nutricao', 'rotulo' => 'Nutrição Quintavale',
             'local_prestacao_padrao' => 'tomador', 'exige_endereco_do_tomador' => false,
@@ -121,7 +123,12 @@ class IsolamentoEntreEmpresasTest extends TestCase
             $percorridas++;
             $resposta = $this->comoMasterDaHelpflux()->call($metodo, $this->endereco($rota));
 
-            if ($parametros === []) {
+            if (str_starts_with((string) $rota->getName(), 'plataforma.')) {
+                // A aba Empresas mostra as outras empresas de propósito, e
+                // por isso fica fechada para quem não é da plataforma, mesmo
+                // master. O que ela mostra a quem é, confere o teste abaixo.
+                $this->assertSame(403, $resposta->status(), "{$metodo} {$rota->uri()} abriu para quem não é da plataforma.");
+            } elseif ($parametros === []) {
                 $this->assertNotSame(500, $resposta->status(), "{$metodo} {$rota->uri()}");
                 $this->assertStringNotContainsString('Quintavale', $resposta->getContent(), "{$metodo} {$rota->uri()} mostrou dado da outra empresa.");
             } else {
@@ -133,6 +140,39 @@ class IsolamentoEntreEmpresasTest extends TestCase
         $this->assertSame('emitida', $this->notaDaQuintavale->refresh()->status);
         $this->assertSame('fatura-quintavale', $this->recusadaDaQuintavale->refresh()->referencia_externa);
         $this->assertNull($this->emissoraDaQuintavale->refresh()->desativado_em);
+    }
+
+    /**
+     * A plataforma vê a Quintavale (empresa, perfis, usuários), mas não as
+     * notas dela (11/12/2026): nem nas telas da aba Empresas, nem na lista e
+     * no painel, que para quem é da plataforma continuam os da HelpFlux.
+     */
+    public function test_a_plataforma_ve_a_empresa_mas_nao_as_notas_dela(): void
+    {
+        $plataforma = User::factory()->create(['papel' => 'admin', 'name' => 'Equipe Ipeazul', 'email' => 'equipe@ipeazul.test', 'plataforma' => true]);
+        $comoPlataforma = $this->actingAs($plataforma)->withSession(['auth.password_confirmed_at' => now()->unix()]);
+        $percorridas = 0;
+
+        foreach (Route::getRoutes() as $rota) {
+            if (! str_starts_with((string) $rota->getName(), 'plataforma.') || ! in_array('GET', $rota->methods(), true)) {
+                continue;
+            }
+
+            $percorridas++;
+            $resposta = $comoPlataforma->get($this->endereco($rota));
+            // O primeiro master de quem já tem master volta para a empresa.
+            $this->assertContains($resposta->status(), [200, 302], $rota->uri());
+            $conteudo = $resposta->getContent();
+
+            foreach (['Cliente Quintavale', 'Recusada Quintavale', 'fatura-quintavale', '222,22', 'quintavale-1'] as $daNota) {
+                $this->assertStringNotContainsString($daNota, $conteudo, "{$rota->uri()} mostrou nota da Quintavale.");
+            }
+        }
+
+        $this->assertGreaterThanOrEqual(6, $percorridas);
+        $comoPlataforma->get(route('plataforma.empresas.show', $this->quintavale))->assertSee('Software Quintavale')->assertSee('Emissora Quintavale');
+        $comoPlataforma->get(route('notas.index', ['situacao' => 'todas']))->assertSee('Cliente Ipeazul')->assertDontSee('Quintavale');
+        $this->assertSame(11111, $comoPlataforma->get(route('painel'))->viewData('r')['emitido']);
     }
 
     /** O mesmo, do outro lado: o master da Quintavale vê só as notas dela. */
@@ -250,6 +290,8 @@ class IsolamentoEntreEmpresasTest extends TestCase
         $registros = [
             'nota' => $this->recusadaDaQuintavale->id,
             'usuario' => $this->emissoraDaQuintavale->id,
+            'empresa' => $this->quintavale->id,
+            'perfil' => $this->perfilDaQuintavale->id,
         ];
 
         $desconhecidos = array_diff($rota->parameterNames(), array_keys($registros));

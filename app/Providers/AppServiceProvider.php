@@ -43,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // O que só o admin faz, como a troca do certificado A1.
         Gate::define('admin', fn (User $usuario) => $usuario->ehAdmin());
+        // O cadastro de empresas e perfis (as telas da plataforma).
+        Gate::define('plataforma', fn (User $usuario) => $usuario->ehDaPlataforma());
         // Cancelar, verificar e repetir: o mesmo recorte da lista.
         Gate::define('gerir-nota', fn (User $usuario, Nota $nota) => $nota->estaVisivelPara($usuario));
 

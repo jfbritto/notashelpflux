@@ -2,7 +2,8 @@
 
 > 10/12/2026. Desenho. Revisto no mesmo dia, depois da reserva do E0657
 > (PR #33): seções 2, 3.6, 5, 6 e 7. A fase 1 foi feita também em
-> 10/12/2026 (seção 5); as outras não começaram.
+> 10/12/2026, e a fase 2 entre 10 e 11/12/2026 (seção 5); as outras não
+> começaram.
 > Complementa a
 > [spec principal](2026-08-11-notas-helpflux-design.md) e a do
 > [Portal Nacional](2026-12-09-emissao-direta-portal-nacional.md): o que elas
@@ -69,7 +70,9 @@ pedido da nota recusada; no multiempresa, a lista do que ele copia ganha o
    Isso se confere na hora do cadastro em
    `GET https://adn.nfse.gov.br/parametrizacao/{município}/convenio` (com o
    certificado; responde `aderenteAmbienteNacional` e
-   `aderenteEmissorNacional`, conferido em 10/12/2026 para 3204559).
+   `aderenteEmissorNacional`, conferido em 10/12/2026 para 3204559). Desde
+   11/12/2026 o cadastro da plataforma confere e exige as duas adesões
+   (`ParametrizacaoMunicipal`); município sem convênio responde 404.
 4. **Perfis por empresa, no banco, cadastrados pela HelpFlux a partir de uma
    nota real do cliente.** A regra de hoje continua, com outro endereço: o
    código fiscal nunca sai do formulário de emissão nem do corpo da API, sai
@@ -80,8 +83,9 @@ pedido da nota recusada; no multiempresa, a lista do que ele copia ganha o
    (`GET /parametrizacao/{município}/{competência}/servicos`, que em
    10/12/2026 trouxe 333 serviços para Santa Maria de Jetibá). Os perfis
    foram para o banco em 10/12/2026 (PRs #39 e #40), e a regra do CLAUDE.md
-   passou a dizer "do perfil da empresa"; a tela e a conferência do
-   `cTribNac` são do PR seguinte.
+   passou a dizer "do perfil da empresa". A tela e a conferência do
+   `cTribNac` vieram em 11/12/2026, com a tupla IBS/CBS inteira ou nada e
+   a procedência obrigatória.
 5. **Regime tributário: só Simples Nacional ME/EPP na primeira versão.** A
    DPS de hoje foi montada e validada para ele (`opSimpNac` 3, sem `pAliq`
    com ISS não retido, E0625). MEI e os regimes normais mudam campos e
@@ -111,9 +115,11 @@ pedido da nota recusada; no multiempresa, a lista do que ele copia ganha o
 7. **Papéis.** Dentro da empresa, os dois de hoje: master (tudo da empresa,
    inclusive certificado e usuários) e emissor (só as notas que emitiu). Acima
    delas, o papel da plataforma, da equipe da HelpFlux: cadastra empresas e
-   perfis e dá suporte. **Em aberto:** se a plataforma vê as notas do
-   cliente. A proposta é que não veja por padrão, com um "entrar como" que o
-   master do cliente autoriza e que fica registrado.
+   perfis e dá suporte. Se a plataforma vê as notas do cliente estava em
+   aberto; a proposta era que não visse por padrão, com um "entrar como"
+   que o master do cliente autoriza e que fica registrado. Em 11/12/2026 a
+   primeira versão seguiu a proposta: a plataforma não vê as notas
+   (`users.plataforma`, a aba Empresas). O "entrar como" não existe ainda.
 8. **Certificado por empresa, enviado pelo master do cliente** pela aba
    Certificado que já existe. O `TrocarCertificado` já confere o CNPJ do
    certificado; passa a conferir contra o CNPJ da empresa. Ficam cifrados
@@ -213,7 +219,19 @@ A migração não pode mudar nenhuma nota da HelpFlux.
      config perdeu os perfis; os gabaritos saíram iguais. A chave do perfil
      vale dentro da empresa, na nota, na tela, na API e nos comandos. O
      `nacional:testar` passou a precisar do banco.
-   - **Papel da plataforma e telas** para cadastrar empresa e perfis.
+   - **Papel da plataforma e telas (feito em 11/12/2026).** A coluna
+     `users.plataforma` foi num deploy antes do código. Quem é da
+     plataforma (só master da HelpFlux, ligado pelo `usuario:plataforma`)
+     tem a aba Empresas: cadastra a empresa, com o convênio do município
+     conferido no ADN e a situação no Simples fixa em ME/EPP (decisão 5);
+     os perfis, com o `cTribNac` conferido nos serviços do município; e só
+     o primeiro master, porque outro, com a empresa já de pé, seria o
+     "entrar como" sem o cliente saber.
+     Depois da primeira nota, CNPJ, município e série não mudam pela tela.
+     A empresa sem perfil vê um aviso na tela de emissão. Ainda não
+     entraram a leitura da retenção do município (decisão 6, que espera o
+     contador), a chave própria dos certificados (decisão 8) e uma tela
+     para as aplicações da API, que seguem pelo `aplicacoes:criar`.
 3. **Piloto.** Uma segunda empresa real, primeiro na produção restrita
    (`nacional:testar` com o certificado dela), depois na produção, com as
    primeiras notas conferidas contra notas do portal, como fazemos com as da
@@ -255,7 +273,8 @@ A migração não pode mudar nenhuma nota da HelpFlux.
    enquanto o 1.01 aceitar.
 2. **Para quem vender primeiro:** que tipo de prestador. Isso define o
    catálogo de perfis e o piloto.
-3. **A plataforma vê as notas do cliente?** (decisão 7).
+3. ~~**A plataforma vê as notas do cliente?**~~ Não, na primeira versão
+   (decisão 7, 11/12/2026). Fica em aberto o "entrar como".
 4. **Preço e plano:** por nota, por faixa ou mensalidade fixa.
 5. **Marca e endereço:** continua em notas.helpflux.com.br ou ganha nome
    próprio.
