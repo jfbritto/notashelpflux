@@ -6,6 +6,9 @@ use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\PainelController;
+use App\Http\Controllers\Plataforma\EmpresaController;
+use App\Http\Controllers\Plataforma\MasterDaEmpresaController;
+use App\Http\Controllers\Plataforma\PerfilController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UsuarioController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -76,6 +79,29 @@ Route::middleware('auth')->group(function () {
         Route::post('/usuarios/{usuario}/desativar', [UsuarioController::class, 'desativar'])->name('usuarios.desativar');
         Route::post('/usuarios/{usuario}/reativar', [UsuarioController::class, 'reativar'])->name('usuarios.reativar');
     });
+
+    // A aba Empresas, da plataforma (multiempresa, decisão 7): o cadastro
+    // das empresas clientes, dos perfis e do primeiro master. Também com a
+    // senha confirmada: daqui se cria master em qualquer empresa. A
+    // plataforma não vê as notas dos clientes.
+    Route::middleware(['can:plataforma', 'password.confirm'])->prefix('plataforma')->name('plataforma.')
+        ->whereNumber(['empresa', 'perfil'])->group(function () {
+            Route::get('/empresas', [EmpresaController::class, 'index'])->name('empresas.index');
+            Route::get('/empresas/nova', [EmpresaController::class, 'create'])->name('empresas.create');
+            Route::post('/empresas', [EmpresaController::class, 'store'])->name('empresas.store');
+            Route::get('/empresas/{empresa}', [EmpresaController::class, 'show'])->name('empresas.show');
+            Route::get('/empresas/{empresa}/editar', [EmpresaController::class, 'edit'])->name('empresas.edit');
+            Route::put('/empresas/{empresa}', [EmpresaController::class, 'update'])->name('empresas.update');
+            Route::post('/empresas/{empresa}/convenio', [EmpresaController::class, 'conferirConvenio'])->name('empresas.convenio');
+
+            Route::get('/empresas/{empresa}/perfis/novo', [PerfilController::class, 'create'])->name('perfis.create');
+            Route::post('/empresas/{empresa}/perfis', [PerfilController::class, 'store'])->name('perfis.store');
+            Route::get('/empresas/{empresa}/perfis/{perfil}/editar', [PerfilController::class, 'edit'])->name('perfis.edit');
+            Route::put('/empresas/{empresa}/perfis/{perfil}', [PerfilController::class, 'update'])->name('perfis.update');
+
+            Route::get('/empresas/{empresa}/masters/novo', [MasterDaEmpresaController::class, 'create'])->name('masters.create');
+            Route::post('/empresas/{empresa}/masters', [MasterDaEmpresaController::class, 'store'])->name('masters.store');
+        });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

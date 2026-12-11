@@ -41,4 +41,28 @@ final class EmpresaAtual
     {
         app(self::class)->fixada = $empresa;
     }
+
+    /**
+     * Roda a tarefa como se a empresa atual fosse outra, e volta à de antes
+     * mesmo se ela falhar. É o que a plataforma usa para ler e cadastrar o
+     * que é de uma empresa cliente (perfis e o primeiro master) sem desligar
+     * o escopo nem a trava de PertenceAEmpresa.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $tarefa
+     * @return T
+     */
+    public static function dentroDe(int $empresa, \Closure $tarefa): mixed
+    {
+        $atual = app(self::class);
+        $antes = $atual->fixada;
+        $atual->fixada = $empresa;
+
+        try {
+            return $tarefa();
+        } finally {
+            $atual->fixada = $antes;
+        }
+    }
 }

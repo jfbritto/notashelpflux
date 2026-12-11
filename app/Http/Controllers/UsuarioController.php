@@ -60,6 +60,16 @@ class UsuarioController extends Controller
             return back()->withInput()->withErrors(['papel' => 'Você não pode tirar o próprio acesso de master.']);
         }
 
+        // Quem é da plataforma cria o primeiro master de qualquer empresa, e
+        // a marca só se dá pelo comando. Trocar a senha ou o e-mail dele
+        // (e pedir a senha nova pelo "esqueci") seria herdar esse poder com
+        // dois cliques. O próprio troca pelo perfil; tirar o master ou
+        // desativar continua aqui, e tira a plataforma junto.
+        if ($usuario->plataforma && ! $usuario->is($request->user())
+            && (filled($dados['password'] ?? null) || $dados['email'] !== mb_strtolower((string) $usuario->email))) {
+            return back()->withInput()->withErrors(['email' => 'Este usuário é da plataforma: o e-mail e a senha dele só mudam pelo perfil dele.']);
+        }
+
         $usuario->fill(collect($dados)->except('password')->all());
 
         if (filled($dados['password'] ?? null)) {

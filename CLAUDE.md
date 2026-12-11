@@ -99,6 +99,26 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   é só da HelpFlux: a conta é dela e o prestador não vai no corpo, então a
   nota de outra empresa sairia lá com o CNPJ da HelpFlux. Fora dela,
   `Emissores` manda sempre pelo portal.
+- **A plataforma cadastra, mas não vê nota de cliente** (11/12/2026, a
+  proposta da decisão 7). A aba Empresas (`can:plataforma` e senha
+  confirmada) cadastra empresa, perfis e o primeiro master; mostra dados da
+  empresa, perfis, usuários e a situação do certificado, e de nota só
+  "já emitiu" (`Empresa::temNotas`, que trava CNPJ, município e série).
+  Só o primeiro master: com um ativo, criar outro com senha da plataforma
+  seria o "entrar como" sem o cliente saber. Para ler ou criar registros
+  de outra empresa ela usa `EmpresaAtual::dentroDe`; as contagens da
+  lista e o `temNotas` dizem a empresa na consulta, como o
+  `Certificado::registroEmUso`. A marca `plataforma` fica fora do
+  Fillable, só vale para master ativo da HelpFlux
+  (`User::ehDaPlataforma`) e só se liga pelo `usuario:plataforma`; na aba
+  Usuários, outro master não troca o e-mail nem a senha de quem a tem. Tela
+  nova da aba entra no `IsolamentoEntreEmpresasTest`, que confere o 403
+  para quem não é e que quem é não vê nota da outra empresa. O cadastro
+  confere no ADN, com o certificado da HelpFlux, o convênio do município
+  (as duas adesões, como Santa Maria de Jetibá) e o cTribNac de cada
+  perfil nos serviços do município; sem resposta do ADN, não cadastra. A
+  empresa nasce ME/EPP do Simples, tudo pelo Simples, sem regime especial
+  (3/1/0, decisão 5).
 - **Comparar em tempo constante e nunca logar segredo.** A chave de API é
   guardada em hash e o segredo do retorno é cifrado; são segredos diferentes,
   com regras diferentes. Sem `NOTAAS_WEBHOOK_SECRET` o webhook recusa tudo,
@@ -214,15 +234,15 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 | onde | o quê |
 |---|---|
 | `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1`, `Perfil` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
-| `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando) |
+| `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando); `dentroDe` para a plataforma agir noutra |
 | `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
-| `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando) |
+| `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando); `ParametrizacaoMunicipal` (convênio e serviços do município no ADN, para o cadastro da plataforma) |
 | `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |
 | `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
 | `app/Support/MarcasDasOrigens.php` | ícone e cores de cada SaaS (a lista e o painel) |
-| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem) |
-| `app/Console/Commands/` | `usuario:criar`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
+| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem); `Plataforma/` (a aba Empresas, só da plataforma com a senha confirmada: `EmpresaController`, `PerfilController`, `MasterDaEmpresaController`) |
+| `app/Console/Commands/` | `usuario:criar`, `usuario:plataforma`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
 | `routes/console.php` | reconciliação a cada 5 min, `queue:work` a cada minuto (a VPS não tem supervisor) e o aviso do certificado às 8h |
 | `resources/views/notas/` | formulário (Alpine: máscaras, busca de CNPJ e CEP) e lista |
 | `resources/views/painel/`, `components/valor.blade.php` | o painel; o `<x-valor>` é o valor em reais que o olhinho esconde: valor novo na tela passa por ele |

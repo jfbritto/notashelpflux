@@ -31,6 +31,12 @@
                             Usuários
                         </x-nav-link>
                     @endcan
+                    {{-- A plataforma: o cadastro das empresas clientes. --}}
+                    @can('plataforma')
+                        <x-nav-link :href="route('plataforma.empresas.index')" :active="request()->routeIs('plataforma.*')">
+                            Empresas
+                        </x-nav-link>
+                    @endcan
                 </div>
             </div>
 
@@ -109,6 +115,11 @@
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('usuarios.index')" :active="request()->routeIs('usuarios.*')">
                     Usuários
+                </x-responsive-nav-link>
+            @endcan
+            @can('plataforma')
+                <x-responsive-nav-link :href="route('plataforma.empresas.index')" :active="request()->routeIs('plataforma.*')">
+                    Empresas
                 </x-responsive-nav-link>
             @endcan
         </div>

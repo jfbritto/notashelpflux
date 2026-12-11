@@ -66,5 +66,20 @@ class E2ESeeder extends Seeder
                 'status' => 'emitida',
             ]),
         );
+
+        // Quem é da plataforma (a aba Empresas). A marca fica fora do
+        // Fillable, por isso o forceFill.
+        User::updateOrCreate(
+            ['email' => 'plataforma@e2e.test'],
+            [
+                'name' => 'Plataforma E2E',
+                'papel' => 'admin',
+                'password' => Hash::make(self::SENHA),
+                'email_verified_at' => now(),
+            ],
+        )->forceFill(['plataforma' => true])->save();
+
+        // Uma empresa cliente fictícia, ainda sem perfil nem usuário.
+        Empresa::updateOrCreate(['cnpj' => '11444777000161'], Empresa::factory()->raw());
     }
 }

@@ -44,6 +44,15 @@
                 </p>
             @endif
 
+            @if($perfis->isEmpty())
+                {{-- Empresa recém-cadastrada: os perfis saem de notas reais
+                     dela e são cadastrados pela HelpFlux (multiempresa,
+                     decisão 4). Sem eles não há o que emitir. --}}
+                <div class="rounded-xl bg-white p-6 text-sm text-gray-700 shadow-sm ring-1 ring-emerald-900/5">
+                    <p class="font-medium text-gray-800">Ainda não há serviço para emitir pela tela.</p>
+                    <p class="mt-1">Os serviços, com os códigos fiscais de cada um, são cadastrados pela HelpFlux a partir de uma nota real da empresa. Fale com ela para começar.</p>
+                </div>
+            @else
             <form method="POST" action="{{ route('notas.store') }}" x-data="formularioDaNota(@js($inicial))"
                   @submit="enviando = true" @pageshow.window="enviando = false">
                 @csrf
@@ -259,6 +268,7 @@
                     </button>
                 </div>
             </form>
+            @endif
         </div>
     </div>
 

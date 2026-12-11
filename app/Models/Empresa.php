@@ -94,4 +94,27 @@ class Empresa extends Model
     {
         return $this->hasMany(User::class);
     }
+
+    public function perfis(): HasMany
+    {
+        return $this->hasMany(Perfil::class);
+    }
+
+    /**
+     * Já emitiu (ou tentou emitir) alguma nota. Daí em diante a tela não
+     * troca o CNPJ, o município nem a série: o CNPJ é o autor do
+     * cancelamento das notas que já saíram (PedidoDeCancelamento) e acha a
+     * empresa pela chave de acesso, e os três estão no id das DPS emitidas.
+     * Empresa que mudou de CNPJ é outra empresa (decisão 1).
+     */
+    public function temNotas(): bool
+    {
+        return Nota::withoutGlobalScope('empresa')->where('empresa_id', $this->id)->exists();
+    }
+
+    /** Tem ou já teve certificado pela tela: o CNPJ dele foi conferido contra o desta empresa. */
+    public function temCertificadoEnviado(): bool
+    {
+        return CertificadoA1::withoutGlobalScope('empresa')->where('empresa_id', $this->id)->exists();
+    }
 }

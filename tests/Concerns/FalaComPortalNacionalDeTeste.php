@@ -24,6 +24,8 @@ trait FalaComPortalNacionalDeTeste
 
     public const CHAVE_DE_TESTE = '32045592258063432000121000000000000726121234567890';
 
+    public const ADN_DE_TESTE = 'https://adn.nacional.test/parametrizacao';
+
     protected function ligarPortalNacionalDeTeste(?string $cnpj = null): void
     {
         Http::preventStrayRequests();
@@ -111,6 +113,54 @@ trait FalaComPortalNacionalDeTeste
     protected function pdfDeTeste(): string
     {
         return "%PDF-1.4\n% DANFSe de teste\n";
+    }
+
+    /**
+     * A parametrização dos municípios no ADN dos testes: endereço que não
+     * existe e o certificado autoassinado da HelpFlux, que é com o que a
+     * plataforma consulta.
+     */
+    protected function ligarAdnDeTeste(): void
+    {
+        Http::preventStrayRequests();
+        config([
+            'fiscal.nacional.ambiente' => 'producao',
+            'fiscal.nacional.enderecos.producao.parametrizacao' => self::ADN_DE_TESTE,
+        ]);
+        $this->usarCertificadoDeTeste(Empresa::principal()->cnpj);
+    }
+
+    /**
+     * O corpo de `GET /{município}/{competência}/servicos`, no formato real
+     * (lido em 11/12/2026), com os códigos pedidos.
+     *
+     * @param  list<string>  $codigos
+     * @return array<string, mixed>
+     */
+    protected function servicosDoMunicipio(string $municipio, array $codigos): array
+    {
+        return [
+            'codigoMunicipio' => (int) $municipio,
+            'competencia' => now('America/Sao_Paulo')->format('Y-m-d'),
+            'servicos' => array_map(fn ($codigo) => [
+                'codigoTributacaoNacional' => $codigo, 'codigoTributacaoMunicipal' => '000',
+                'descricao' => "Serviço {$codigo}.", 'aliquota' => 3,
+            ], $codigos),
+        ];
+    }
+
+    /**
+     * O corpo de `GET /{município}/convenio`: o real de Santa Maria de
+     * Jetibá em 11/12/2026, com as adesões pedidas.
+     *
+     * @return array<string, mixed>
+     */
+    protected function convenioDoMunicipio(int $ambiente = 1, int $emissor = 1): array
+    {
+        return ['parametrosConvenio' => [
+            'aderenteAmbienteNacional' => $ambiente, 'aderenteEmissorNacional' => $emissor,
+            'situacaoEmissaoPadraoContribuintesRFB' => 1, 'aderenteMAN' => 1, 'permiteAproveitametoDeCreditos' => true,
+        ], 'mensagem' => 'Parâmetros do convênio recuperados com sucesso.'];
     }
 
     /** Valida contra o XSD oficial do leiaute e devolve os erros (vazio = válido). */
