@@ -131,7 +131,7 @@ class ApiNotasTest extends TestCase
         $this->assertSame('Sala 2', $nota->tomador_complemento);
         // Sem descrição e sem competência no corpo: o padrão do perfil e o mês corrente.
         $this->assertSame('Licenciamento de uso de software', $nota->descricao);
-        $this->assertSame(now()->format('Y-m'), $nota->competencia);
+        $this->assertSame(Nota::mesCorrente(), $nota->competencia);
         $this->assertNull($nota->criada_por);
     }
 
@@ -207,6 +207,24 @@ class ApiNotasTest extends TestCase
         $nota = Nota::sole();
         $this->assertSame('Mensalidade Hotel em Dia, outubro/2026', $nota->descricao);
         $this->assertSame('2026-09', $nota->competencia);
+    }
+
+    /**
+     * A cobrança que cai às 22h do último dia do mês, em Brasília, chega
+     * quando o relógio do servidor (UTC) já está no mês seguinte. A nota é
+     * do mês da cobrança.
+     */
+    public function test_sem_competencia_no_corpo_vale_o_mes_de_brasilia(): void
+    {
+        $this->aplicacao();
+
+        $this->travelTo('2027-01-01 01:00:00');
+        $this->comChave()->postJson('/api/notas', $this->corpo())->assertStatus(201);
+        $this->assertSame('2026-12', Nota::sole()->competencia);
+
+        $this->travelTo('2027-01-01 03:00:00');
+        $this->comChave()->postJson('/api/notas', $this->corpo(['referencia' => 'fatura-2027-01-001']))->assertStatus(201);
+        $this->assertSame('2027-01', Nota::latest('id')->first()->competencia);
     }
 
     /** Recusa do emissor na hora: a nota existe, com o erro, e a resposta diz. */

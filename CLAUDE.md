@@ -88,8 +88,11 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   "Copiar" da lista (parâmetro `repetir`, o nome antigo) só preenche o
   formulário: troca na descrição o mês da nota copiada ou o anterior
   (`MesDaDescricao`, que mostra cada troca e não mexe em data com dia nem
-  em número de contrato) e sugere o emissor padrão, não o da original. O
-  mês é o de Brasília (`Nota::mesCorrente`).
+  em número de contrato) e sugere o emissor padrão, não o da original.
+- **O mês da nota é o de Brasília** (`Nota::mesCorrente`), na tela e na API
+  quando o SaaS não manda a `competencia`. O relógio do servidor é UTC, e
+  com `now()` a nota das 21h à meia-noite do último dia saía no mês
+  seguinte (corrigido em 15/12/2026).
 - **A sessão só abre com o segundo fator** (11/12/2026, obrigatório para
   todos). A senha certa leva ao código do aplicativo autenticador, ainda
   sem autenticar (`LoginPendente`, 10 min); quem não ligou liga ali, só com
