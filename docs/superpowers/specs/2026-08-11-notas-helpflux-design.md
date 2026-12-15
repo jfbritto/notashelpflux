@@ -368,6 +368,10 @@ e cada linha tem **repetir nota**, que reabre o formulário preenchido com aquel
 cliente. É o que resolve o paciente recorrente sem construir cadastro de
 pacientes.
 
+Desde 15/12/2026 o botão se chama **Copiar** e atualiza o mês escrito na
+descrição, e o formulário tem **Cliente já atendido**. Continua sem cadastro:
+os clientes saem das notas manuais emitidas (`ClientesDasNotas`).
+
 Dois papéis: `admin` (eu) vê todas as origens e administra as chaves de API;
 `emissor` (minha esposa) emite e vê as notas manuais. Sem cadastro aberto: os
 usuários são criados por comando.

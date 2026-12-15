@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * O emissor (a Brunelli) só alcança as notas que ele mesmo emitiu
- * (10/12/2026): ver, cancelar, verificar e repetir. Nota de outra pessoa
+ * (10/12/2026): ver, cancelar, verificar e copiar. Nota de outra pessoa
  * responde 403, como se não existisse para ele.
  */
 class EscopoDoEmissorTest extends TestCase
@@ -65,7 +65,7 @@ class EscopoDoEmissorTest extends TestCase
         $this->actingAs($this->brunelli)->post(route('notas.verificar', $dela))->assertRedirect(route('notas.index'));
     }
 
-    public function test_repete_so_a_propria(): void
+    public function test_copia_so_a_propria(): void
     {
         $dela = $this->emitida($this->brunelli, ['tomador_nome' => 'Paciente da Brunelli']);
         $deOutra = $this->emitida($this->outra, ['tomador_nome' => 'Paciente da Outra']);
@@ -73,14 +73,14 @@ class EscopoDoEmissorTest extends TestCase
         $this->actingAs($this->brunelli)
             ->get(route('notas.create', ['repetir' => $dela->id]))
             ->assertSee('Paciente da Brunelli')
-            ->assertSee('Repetindo a nota', false);
+            ->assertSee('Cópia da nota', false);
 
         // A de outra pessoa abre o formulário vazio, sem vazar o cliente.
         $this->actingAs($this->brunelli)
             ->get(route('notas.create', ['repetir' => $deOutra->id]))
             ->assertOk()
             ->assertDontSee('Paciente da Outra')
-            ->assertDontSee('Repetindo a nota', false);
+            ->assertDontSee('Cópia da nota', false);
     }
 
     public function test_nota_manual_sem_autor_so_o_master_ve(): void

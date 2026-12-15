@@ -455,11 +455,14 @@ class EmissaoManualTest extends TestCase
             ->assertDontSee('data-escolha-do-emissor', false);
     }
 
-    /** Repetir a nota sugere o gateway por onde a original saiu. */
-    public function test_repetir_sugere_o_emissor_da_nota_original(): void
+    /**
+     * A cópia sugere o padrão de hoje, e não o gateway da original: a nota
+     * mensal que saiu pela Notaas voltaria para ela todo mês.
+     */
+    public function test_copiar_sugere_o_emissor_padrao_e_nao_o_da_original(): void
     {
-        config(['fiscal.nacional.certificado' => self::CERTIFICADO]);
-        $nota = Nota::factory()->emitida()->create(['emissor' => 'nacional']);
+        config(['fiscal.nacional.certificado' => self::CERTIFICADO, 'fiscal.emissor' => 'nacional']);
+        $nota = Nota::factory()->emitida()->create(['emissor' => 'notaas']);
 
         $this->actingAs(User::factory()->create(['papel' => 'admin']))
             ->get(route('notas.create', ['repetir' => $nota->id]))

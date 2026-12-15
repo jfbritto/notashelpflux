@@ -195,6 +195,26 @@ class IsolamentoEntreEmpresasTest extends TestCase
             ->get(route('usuarios.index'))->assertSee('Emissora Quintavale')->assertDontSee('Ipeazul');
     }
 
+    /**
+     * Os clientes já atendidos saem das notas, e por isso só das da empresa.
+     * É um POST sem parâmetro, que a varredura das rotas não percorre.
+     */
+    public function test_a_busca_de_clientes_so_acha_os_da_empresa(): void
+    {
+        Nota::factory()->emitida()->create(['tomador_nome' => 'Cliente Manual Ipeazul', 'id_no_emissor' => 'ipeazul-2']);
+
+        foreach (['', 'Cliente', '11222333000181'] as $busca) {
+            $this->assertSame(
+                ['Cliente Manual Ipeazul'],
+                $this->actingAs($this->masterDaHelpflux)->postJson(route('consultas.clientes'), ['busca' => $busca])->assertOk()->json('*.nome'),
+            );
+            $this->assertSame(
+                ['Cliente Quintavale'],
+                $this->actingAs($this->masterDaQuintavale)->postJson(route('consultas.clientes'), ['busca' => $busca])->assertOk()->json('*.nome'),
+            );
+        }
+    }
+
     /** A nota nasce na empresa de quem emite, pela tela. */
     public function test_a_nota_da_tela_nasce_na_empresa_de_quem_emite(): void
     {

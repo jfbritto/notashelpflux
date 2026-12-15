@@ -168,7 +168,7 @@ test.describe('emissão manual', () => {
     await expect(page.getByText(/IBGE/i)).toHaveCount(0);
   });
 
-  test('repetir nota abre o formulário com o cliente preenchido', async ({ page }) => {
+  test('copiar nota abre o formulário com o cliente preenchido', async ({ page }) => {
     await page.goto('/notas/nova');
     await page.locator('#tomador_documento').fill('11222333000181');
     await page.locator('#tomador_nome').fill('Clínica Recorrente Ltda');
@@ -180,9 +180,9 @@ test.describe('emissão manual', () => {
 
     await expect(page.getByText('Clínica Recorrente Ltda')).toBeVisible();
 
-    await page.getByRole('link', { name: 'Repetir' }).first().click();
+    await page.getByRole('link', { name: 'Copiar' }).first().click();
 
-    await expect(page.getByText(/Repetindo a nota/i)).toBeVisible();
+    await expect(page.getByText(/Cópia da nota/i)).toBeVisible();
     await expect(page.locator('#tomador_nome')).toHaveValue('Clínica Recorrente Ltda');
     await expect(page.locator('#tomador_documento')).toHaveValue('11.222.333/0001-81');
   });

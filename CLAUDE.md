@@ -78,9 +78,18 @@ atual está no [README](README.md), e a produção em [docs/deploy.md](docs/depl
   consulta) e do Gate `gerir-nota`, que usa a mesma regra: o master
   (`papel = admin`, "Master" na tela) vê tudo; o emissor só as notas manuais
   com `criada_por` dele. Tela nova que lista, soma ou mexe em nota passa por
-  eles (o painel também).
+  eles (o painel e os clientes já atendidos também).
   Usuário não se apaga (as notas guardam a autora): se desativa
   (`desativado_em`), e o `BarraUsuarioDesativado` o tira da sessão.
+- **Não há cadastro de clientes, e é de propósito** (15/12/2026, decisão do
+  João): o "Cliente já atendido" é a última nota manual emitida de cada
+  documento (`ClientesDasNotas`), no recorte do `visivelPara`. A busca é
+  POST porque leva nome e CPF, que num GET ficariam no log do nginx. O
+  "Copiar" da lista (parâmetro `repetir`, o nome antigo) só preenche o
+  formulário: troca na descrição o mês da nota copiada ou o anterior
+  (`MesDaDescricao`, que mostra cada troca e não mexe em data com dia nem
+  em número de contrato) e sugere o emissor padrão, não o da original. O
+  mês é o de Brasília (`Nota::mesCorrente`).
 - **A sessão só abre com o segundo fator** (11/12/2026, obrigatório para
   todos). A senha certa leva ao código do aplicativo autenticador, ainda
   sem autenticar (`LoginPendente`, 10 min); quem não ligou liga ali, só com
@@ -263,13 +272,14 @@ foi conferido na produção restrita em 09/12/2026 (`nacional:testar`).
 | `app/Models/` | `Nota`, `User`, `Aplicacao`, `CertificadoA1`, `Perfil` (todos com `Concerns/PertenceAEmpresa`) e `Empresa` (o emitente; a HelpFlux é a `PRINCIPAL`) |
 | `app/Support/EmpresaAtual.php` | a empresa de quem usa o sistema agora (sessão, API ou comando); `dentroDe` para a plataforma agir noutra |
 | `app/Services/DoisFatores.php`, `app/Support/LoginPendente.php` | o segundo fator: segredo, QR code, conferência do código e de recuperação, a marca da sessão; o login entre a senha e o código |
-| `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel) |
+| `app/Services/` | `EmitirNota` (tela e API), `EmitirDeNovo` (a nota de SaaS recusada), `FecharNota`, `CancelarNota`, `VerificarNota`, `AvisarAplicacao`, `ResumoDasNotas` (as contas do painel), `ClientesDasNotas` (os clientes já atendidos) |
 | `app/Services/Emissor/` | contrato `Emissor`, `Emissores` (o gateway de cada nota), `NotaasEmissor`, `NacionalEmissor`, `EmissorFalso`, `PayloadDaNota` |
 | `app/Services/Emissor/Nacional/` | `DpsNacional`, `PedidoDeCancelamento`, `AssinaturaXml`, `Certificado`, `SefinNacional`, `DocumentosDaNota`, `EnderecoDoTomador`; o A1 pela tela: `TrocarCertificado`, `ConferenciaNaSefin`, `SituacaoDoCertificado` (faixa e e-mail), `PfxLegado` (RC2 pela linha de comando); `ParametrizacaoMunicipal` (convênio e serviços do município no ADN, para o cadastro da plataforma) |
 | `app/Services/Emissor/Nacional/Danfse/` | o DANFSe do XML: `Danfse::gerar`, `DadosDoDanfse` (campos e regras do parser da Notaas), `DesenhoDoDanfse` (leiaute), `TextoDoDanfse` (métricas do Typst), `PdfDoDanfse` (tFPDF); recursos em `resources/danfse` |
 | `app/Services/ConsultaCadastral.php` | CNPJ na Receita e CEP no ViaCEP (a tela e o endereço do tomador) |
+| `app/Support/MesDaDescricao.php` | o mês escrito na descrição, na nota copiada |
 | `app/Support/MarcasDasOrigens.php` | ícone e cores de cada SaaS (a lista e o painel) |
-| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem; também zera o 2FA), `Auth/DoisFatoresController` (a segunda etapa do login), `DoisFatoresDoPerfilController` (códigos de recuperação e troca de aparelho); `Plataforma/` (a aba Empresas, só da plataforma com a senha confirmada: `EmpresaController`, `PerfilController`, `MasterDaEmpresaController`) |
+| `app/Http/Controllers/` | `NotaController` (tela), `PainelController` (mês pedido, escala do eixo e a cor de cada serviço), `Api/NotaApiController`, `NotaasWebhookController`, `ConsultaController` (CEP e CNPJ), `ClienteController` (a busca dos já atendidos), `DocumentoController` (XML e DANFSe do nacional, link assinado), `CertificadoController` (a aba, só admin com a senha confirmada), `UsuarioController` (a aba Usuários, idem; também zera o 2FA), `Auth/DoisFatoresController` (a segunda etapa do login), `DoisFatoresDoPerfilController` (códigos de recuperação e troca de aparelho); `Plataforma/` (a aba Empresas, só da plataforma com a senha confirmada: `EmpresaController`, `PerfilController`, `MasterDaEmpresaController`) |
 | `app/Console/Commands/` | `usuario:criar`, `usuario:plataforma`, `usuario:zerar-dois-fatores`, `aplicacoes:criar`, `aplicacoes:revogar`, `notas:reconciliar`, `nacional:certificado`, `nacional:testar`, `nacional:avisar-certificado` |
 | `routes/console.php` | reconciliação a cada 5 min, `queue:work` a cada minuto (a VPS não tem supervisor) e o aviso do certificado às 8h |
 | `resources/views/notas/` | formulário (Alpine: máscaras, busca de CNPJ e CEP) e lista |

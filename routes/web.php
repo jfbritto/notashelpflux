@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CertificadoController;
+use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\ConsultaController;
 use App\Http\Controllers\DocumentoController;
 use App\Http\Controllers\NotaasWebhookController;
@@ -62,6 +63,9 @@ Route::middleware('auth')->group(function () {
     // de consulta a serviço de terceiro em nome do nosso IP.
     Route::get('/consultas/cep/{cep}', [ConsultaController::class, 'cep'])->name('consultas.cep');
     Route::get('/consultas/cnpj/{cnpj}', [ConsultaController::class, 'cnpj'])->name('consultas.cnpj');
+    // Os clientes já atendidos (ClientesDasNotas). POST, mesmo só lendo: a
+    // busca leva nome e CPF, e o endereço de um GET fica no log do nginx.
+    Route::post('/consultas/clientes', ClienteController::class)->name('consultas.clientes');
 
     // O certificado A1 do Portal Nacional: só o admin, e com a senha do
     // login confirmada (password.confirm, vale 3 h), porque é a chave que

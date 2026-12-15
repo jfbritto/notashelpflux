@@ -31,6 +31,9 @@
             'ibge' => old('tomador_ibge', $modelo->tomador_ibge ?? ''),
             'localNome' => old('local_prestacao_nome', $modelo->local_prestacao_nome ?? ''),
             'localIbge' => old('local_prestacao_ibge', $modelo->local_prestacao_ibge ?? ''),
+            // As notas deste mês do cliente que está no formulário, por
+            // serviço: o aviso de antes de emitir a segunda.
+            'doMes' => ['documento' => $documentoDoFormulario, 'notas' => (object) $notasDoCliente],
         ];
         $ufs = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
         $campo = 'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-emerald-500 focus:ring-emerald-500';
@@ -39,9 +42,17 @@
     <div class="py-8">
         <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
             @if($modelo)
-                <p class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    Repetindo a nota de <strong>{{ $modelo->tomador_nome }}</strong>. Confira o valor e a descrição.
-                </p>
+                <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" data-copia>
+                    <p>
+                        Cópia da nota de <strong>{{ $modelo->tomador_nome }}</strong> ({{ $modelo->identificacao() }}).
+                        Confira o valor e a descrição: nada é emitido antes de você clicar em "Emitir nota".
+                    </p>
+                    @if($trocasDeMes)
+                        <p class="mt-1" data-trocas-de-mes>
+                            Na descrição, trocamos {{ collect($trocasDeMes)->map(fn ($depois, $antes) => "\"{$antes}\" por \"{$depois}\"")->join(', ', ' e ') }}.
+                        </p>
+                    @endif
+                </div>
             @endif
 
             @if($perfis->isEmpty())
@@ -54,7 +65,7 @@
                 </div>
             @else
             <form method="POST" action="{{ route('notas.store') }}" x-data="formularioDaNota(@js($inicial))"
-                  @submit="enviando = true" @pageshow.window="enviando = false">
+                  @submit="enviando = true" @pageshow.window="enviando = false" @cliente-escolhido="usarCliente($event.detail)">
                 @csrf
                 {{-- Um envio por formulário aberto: o clique duplo manda o mesmo
                      valor duas vezes, e o servidor devolve a nota que o primeiro
@@ -83,6 +94,10 @@
                 <div class="mb-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-emerald-900/5">
                     <x-cabecalho-da-secao icone="cliente" titulo="Cliente"
                                           subtitulo="Quem consta como tomador na nota fiscal. Com CNPJ, a Receita preenche o resto." />
+
+                    @if($temClientes)
+                        @include('notas._busca-de-clientes')
+                    @endif
 
                     <div class="mb-4">
                         <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1">
@@ -260,6 +275,13 @@
                     </div>
                 @endif
 
+                {{-- Junto do botão, que é onde ainda dá para desistir. Só avisa:
+                     duas notas do mesmo serviço no mês podem estar certas. --}}
+                <p x-show="notaDoMes" x-cloak role="status" data-aviso-do-mes
+                   class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Este cliente já tem nota deste serviço neste mês: <strong x-text="notaDoMes"></strong>. Confira antes de emitir outra.
+                </p>
+
                 <div class="flex items-center justify-end gap-3">
                     <a href="{{ route('notas.index') }}" class="text-sm text-gray-500 hover:text-gray-700">Cancelar</a>
                     <button type="submit" :disabled="enviando"
@@ -279,7 +301,7 @@
                 perfil: inicial.perfil,
                 perfis: inicial.perfis,
                 emissor: inicial.emissor,
-                descricao: @js(old('descricao', $modelo->descricao ?? null)),
+                descricao: @js(old('descricao', $descricaoDaCopia)),
                 tipo: inicial.tipo,
                 documento: inicial.documento,
                 nome: @js(old('tomador_nome', $modelo->tomador_nome ?? '')),
@@ -307,6 +329,10 @@
                 // de novo; e de qual CNPJ são os dados que estão na tela.
                 cnpjBuscado: '',
                 cnpjDosDados: (inicial.documento || '').toString().toUpperCase().replace(/[^0-9A-Z]/g, ''),
+                // O cliente escolhido na busca, e as notas deste mês do
+                // cliente da tela: { documento, notas: { perfil: 'nº 60, de ...' } }.
+                escolhido: null,
+                doMes: inicial.doMes,
 
                 init() {
                     this.documento = this.mascararDocumento(this.documento);
@@ -317,6 +343,7 @@
                         this.descricao = this.perfis[this.perfil].descricao;
                     }
                     this.sugerirLocal();
+                    this.completarMunicipio();
                 },
 
                 /**
@@ -336,6 +363,65 @@
                 },
 
                 get ehPj() { return this.tipo === 'pj'; },
+
+                get documentoLimpo() {
+                    return this.ehPj ? this.caracteresDoCnpj(this.documento) : this.apenasDigitos(this.documento);
+                },
+
+                /** A nota deste mês, do mesmo cliente e do mesmo serviço. */
+                get notaDoMes() {
+                    return this.doMes.documento && this.doMes.documento === this.documentoLimpo
+                        ? this.doMes.notas[this.perfil] || ''
+                        : '';
+                },
+
+                /**
+                 * Escolheu um cliente já atendido: troca o cliente inteiro,
+                 * inclusive o que nele está vazio. O serviço, a descrição e o
+                 * valor ficam como estão.
+                 */
+                usarCliente(c) {
+                    this.tipo = c.tipo;
+                    this.documento = this.mascararDocumento(c.documento);
+                    for (const campo of ['nome', 'email', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'ibge']) {
+                        this[campo] = c[campo] || '';
+                    }
+                    this.cep = this.mascararCep(c.cep);
+                    this.erroCep = '';
+                    this.cnpjPreenchido = false;
+                    this.cnpjSituacao = '';
+                    this.cnpjAviso = '';
+                    // Os dados já são deste CNPJ: o blur não busca na Receita. E
+                    // a busca de antes é esquecida: a resposta que ainda vier não
+                    // entra, e digitar aquele CNPJ de novo busca outra vez.
+                    this.cnpjDosDados = c.documento;
+                    this.cnpjBuscado = '';
+                    this.escolhido = c;
+                    this.doMes = { documento: c.documento, notas: c.notasDoMes };
+                    this.sugerirLocal();
+                    this.completarMunicipio();
+                },
+
+                /**
+                 * Nota antiga sem o código do município: o Portal Nacional exige
+                 * ele no desenvolvimento, e a cópia seria recusada. O CEP traz o
+                 * código, e só ele: o endereço pode ter sido corrigido à mão.
+                 */
+                async completarMunicipio() {
+                    const cep = this.apenasDigitos(this.cep);
+                    if (this.ibge || cep.length !== 8) return;
+
+                    try {
+                        const r = await fetch(`/consultas/cep/${cep}`);
+                        if (r.status !== 200) return;
+                        const d = await r.json();
+                        if (this.ibge || this.apenasDigitos(this.cep) !== cep) return;
+                        this.ibge = d.ibge || '';
+                        this.sugerirLocal();
+                    } catch (e) {
+                        // Sem resposta, a validação pede para conferir o CEP.
+                    }
+                },
 
                 get exigeEndereco() { return this.emissor === 'nacional' && this.perfis[this.perfil].exigeEndereco; },
 
@@ -433,6 +519,8 @@
 
                     try {
                         const r = await fetch(`/consultas/cep/${cep}`);
+                        // Trocou de CEP (ou de cliente) enquanto esperava.
+                        if (this.apenasDigitos(this.cep) !== cep) return;
                         if (!r.ok) { this.erroCep = 'Não achamos esse CEP. Preencha na mão.'; return; }
                         const d = await r.json();
                         this.logradouro = d.logradouro || this.logradouro;
@@ -454,7 +542,7 @@
                  * cliente.
                  *
                  * Trocar de CNPJ é trocar de cliente, e aí o que a Receita traz
-                 * substitui o que havia. No mesmo CNPJ (repetir nota, por
+                 * substitui o que havia. No mesmo CNPJ (copiar nota, por
                  * exemplo) só completa o que está vazio, para não passar por
                  * cima do que a pessoa corrigiu à mão. Falhou, a tela segue
                  * editável: a busca é conveniência, não dependência.
@@ -474,9 +562,9 @@
 
                     try {
                         const r = await fetch(`/consultas/cnpj/${cnpj}`, { headers: { Accept: 'application/json' } });
-                        // O documento mudou enquanto esperava: a resposta é de
-                        // outro cliente.
-                        if (this.caracteresDoCnpj(this.documento) !== cnpj) return;
+                        // O documento mudou enquanto esperava, ou a pessoa
+                        // escolheu um cliente já atendido: a resposta não vale.
+                        if (this.cnpjBuscado !== cnpj || this.caracteresDoCnpj(this.documento) !== cnpj) return;
                         if (r.status !== 200) { this.cnpjAviso = 'Não achamos esse CNPJ na Receita. Preencha na mão.'; return; }
 
                         const d = await r.json();

@@ -176,11 +176,9 @@
                                             };
                                         @endphp
                                         <span class="inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium {{ $cor }}">{{ $rotulo }}</span>
-                                        {{-- O número do DANFSe, para achar a nota no portal. Número
-                                             comprido é de nota antiga que a correção de 08/12/2026
-                                             não alcançou, e fica de fora. --}}
-                                        @if(in_array($nota->status, ['emitida', 'cancelada'], true) && filled($nota->numero) && strlen($nota->numero) <= 15)
-                                            <span class="ml-1 whitespace-nowrap text-xs tabular-nums text-gray-500">nº {{ $nota->numero }}</span>
+                                        {{-- O número do DANFSe, para achar a nota no portal. --}}
+                                        @if(in_array($nota->status, ['emitida', 'cancelada'], true) && $nota->numeroParaATela())
+                                            <span class="ml-1 whitespace-nowrap text-xs tabular-nums text-gray-500">nº {{ $nota->numeroParaATela() }}</span>
                                         @endif
                                         {{-- Cancelamento pedido é ASSÍNCRONO: a nota continua "Emitida" (o
                                              documento ainda vale) até o emissor confirmar. Sem este aviso,
@@ -238,7 +236,8 @@
                                         <div class="flex items-center justify-end gap-3">
                                             @if($nota->origem === 'manual')
                                                 <a href="{{ route('notas.create', ['repetir' => $nota->id]) }}"
-                                                   class="text-xs font-medium text-gray-500 hover:text-emerald-700">Repetir</a>
+                                                   title="Abre uma nota nova com os dados desta. Nada é emitido antes de você conferir."
+                                                   class="text-xs font-medium text-gray-500 hover:text-emerald-700">Copiar</a>
                                             @endif
                                             {{-- A nota de um sistema recusada pela prefeitura: nasce outra
                                                  com os mesmos dados e a referência dele (EmitirDeNovo). --}}

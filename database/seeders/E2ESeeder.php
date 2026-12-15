@@ -74,6 +74,26 @@ class E2ESeeder extends Seeder
             ]),
         );
 
+        // A nota mensal do mês passado, com o mês na descrição: o E2E copia e
+        // acha o cliente por ela. É do admin, para não mudar a lista que os
+        // testes da emissora contam.
+        $mesPassado = now('America/Sao_Paulo')->startOfMonth()->subMonth();
+        Nota::updateOrCreate(
+            ['id_no_emissor' => 'fake-semente-mensal'],
+            array_merge(Nota::factory()->emitida()->raw(), [
+                'perfil' => 'desenvolvimento',
+                'tomador_documento' => '11444777000161',
+                'tomador_nome' => 'Cliente Mensal Ltda',
+                'tomador_complemento' => 'Sala 12',
+                'descricao' => 'Desenvolvimento de sistemas, '.$mesPassado->format('m/Y'),
+                'valor' => 1234.56,
+                'numero' => '60',
+                'competencia' => $mesPassado->format('Y-m'),
+                'criada_por' => User::firstWhere('email', 'admin@e2e.test')->id,
+                'created_at' => $mesPassado->addDays(9)->setTime(12, 0),
+            ]),
+        );
+
         // Quem é da plataforma (a aba Empresas). A marca fica fora do
         // Fillable, por isso o forceFill.
         User::updateOrCreate(

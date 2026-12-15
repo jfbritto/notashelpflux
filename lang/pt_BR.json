@@ -29,5 +29,11 @@
     "A new verification link has been sent to the email address you provided during registration.": "Enviamos um novo link de confirmação para o seu e-mail.",
     "A new verification link has been sent to your email address.": "Enviamos um novo link de confirmação para o seu e-mail.",
     "Resend Verification Email": "Reenviar confirmação",
-    "Click here to re-send the verification email.": "Clique aqui para reenviar a confirmação."
+    "Click here to re-send the verification email.": "Clique aqui para reenviar a confirmação.",
+    "Pagination Navigation": "Páginas",
+    "Go to page :page": "Ir para a página :page",
+    "Showing": "Mostrando",
+    "to": "a",
+    "of": "de",
+    "results": "resultados"
 }

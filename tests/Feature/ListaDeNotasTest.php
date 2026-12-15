@@ -171,21 +171,18 @@ class ListaDeNotasTest extends TestCase
             ->assertSee('Empresa Assinante');
     }
 
-    /**
-     * O que resolve o paciente recorrente sem construir cadastro de pacientes.
-     */
-    public function test_repetir_nota_abre_o_formulario_com_o_cliente_preenchido(): void
+    /** O rodapé saía em inglês ("Showing 1 to 20 of 39 results"). */
+    public function test_a_paginacao_fala_portugues(): void
     {
-        $nota = Nota::factory()->create([
-            'tomador_nome' => 'Clínica Exemplo Ltda',
-            'tomador_documento' => '11222333000181',
-        ]);
+        Nota::factory()->count(21)->create();
 
         $this->actingAs(User::factory()->create(['papel' => 'admin']))
-            ->get(route('notas.create', ['repetir' => $nota->id]))
-            ->assertOk()
-            ->assertSee('Clínica Exemplo Ltda')
-            ->assertSee('Repetindo a nota', false);
+            ->get(route('notas.index'))
+            ->assertSeeTextInOrder(['Mostrando', '1', 'a', '20', 'de', '21', 'resultados'])
+            ->assertSee('Anterior')
+            ->assertSee('Ir para a página 2')
+            ->assertDontSee('Showing')
+            ->assertDontSee('Next');
     }
 
     /**
@@ -304,7 +301,7 @@ class ListaDeNotasTest extends TestCase
         }
     }
 
-    /** Repetir só vale para nota manual: as dos SaaS vêm da cobrança deles. */
+    /** Copiar só vale para nota manual: as dos SaaS vêm da cobrança deles. */
     public function test_nota_de_saas_nao_e_repetivel(): void
     {
         $nota = Nota::factory()->create([

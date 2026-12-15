@@ -46,7 +46,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('admin', fn (User $usuario) => $usuario->ehAdmin());
         // O cadastro de empresas e perfis (as telas da plataforma).
         Gate::define('plataforma', fn (User $usuario) => $usuario->ehDaPlataforma());
-        // Cancelar, verificar e repetir: o mesmo recorte da lista.
+        // Cancelar, verificar e copiar: o mesmo recorte da lista.
         Gate::define('gerir-nota', fn (User $usuario, Nota $nota) => $nota->estaVisivelPara($usuario));
 
         // Senha de 12 caracteres para cima (11/12/2026), e em produção também

@@ -122,6 +122,36 @@ class Nota extends Model
         return Documento::formatar((string) $this->tomador_documento);
     }
 
+    /**
+     * O número do DANFSe, para a tela. Número comprido é de nota antiga que a
+     * correção de 08/12/2026 não alcançou, e fica de fora.
+     */
+    public function numeroParaATela(): ?string
+    {
+        return filled($this->numero) && strlen($this->numero) <= 15 ? $this->numero : null;
+    }
+
+    /** A nota numa frase: "nº 60, de 19/11/2026", com a data da lista. */
+    public function identificacao(): string
+    {
+        $numero = $this->numeroParaATela();
+
+        return match (true) {
+            $this->status === 'processando' => 'em emissão',
+            $numero !== null => 'nº '.$numero,
+            default => 'sem número',
+        }.', de '.$this->created_at->format('d/m/Y');
+    }
+
+    /**
+     * O mês de hoje (AAAA-MM), que é o de Brasília. O relógio do servidor é
+     * UTC, e nele o mês vira às 21h do último dia.
+     */
+    public static function mesCorrente(): string
+    {
+        return now('America/Sao_Paulo')->format('Y-m');
+    }
+
     /** Nota que não espera mais nada do emissor. */
     public function estaFechada(): bool
     {
@@ -137,7 +167,7 @@ class Nota extends Model
 
     /**
      * A nota da API que a prefeitura recusou e ainda pode ser emitida de
-     * novo. A manual tem o "Repetir"; a que tem id no emissor não foi
+     * novo. A manual tem o "Copiar"; a que tem id no emissor não foi
      * recusada (emitir outra seria a nota duas vezes).
      */
     public function podeSerEmitidaDeNovo(): bool
@@ -172,7 +202,8 @@ class Nota extends Model
      * As notas que o usuário alcança: o master, todas; o emissor, só as que
      * ele mesmo emitiu na tela (10/12/2026; antes via todas as manuais, de
      * qualquer um). É o único lugar desse recorte: a lista, o painel, o
-     * "Repetir" e o Gate `gerir-nota` passam por aqui.
+     * "Copiar", os clientes já atendidos e o Gate `gerir-nota` passam por
+     * aqui.
      */
     public function scopeVisivelPara(Builder $query, User $usuario): void
     {
