@@ -62,7 +62,7 @@ class NotaApiController extends Controller
 
             'descricao' => $dados['descricao'] ?? $perfil->descricao_padrao,
             'valor' => $dados['valor'],
-            'competencia' => $dados['competencia'] ?? now()->format('Y-m'),
+            'competencia' => $dados['competencia'] ?? Nota::mesCorrente(),
             // Nota de API não tem pessoa por trás; a origem já diz quem foi.
             'criada_por' => null,
         ]);
