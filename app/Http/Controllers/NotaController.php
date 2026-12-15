@@ -6,11 +6,13 @@ use App\Http\Requests\EmitirNotaRequest;
 use App\Models\Nota;
 use App\Models\Perfil;
 use App\Services\CancelarNota;
+use App\Services\ClientesDasNotas;
 use App\Services\Emissor\Emissores;
 use App\Services\EmitirDeNovo;
 use App\Services\EmitirNota;
 use App\Services\VerificarNota;
 use App\Support\Documento;
+use App\Support\MesDaDescricao;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
@@ -143,17 +145,26 @@ class NotaController extends Controller
     }
 
     /**
-     * O formulário. Aceita `repetir` para reabrir preenchido com os dados de
-     * uma nota anterior, que é o que resolve o paciente recorrente sem
-     * construir cadastro de pacientes.
+     * O formulário. Aceita `repetir` (o botão "Copiar" da lista, que até
+     * 15/12/2026 se chamava "Repetir") para abrir preenchido com os dados de
+     * uma nota anterior. Nada sai daqui: a nota nova só existe depois do
+     * "Emitir nota", e é do mês em que for emitida.
      */
-    public function create(Request $request): View
+    public function create(Request $request, ClientesDasNotas $clientes): View
     {
         $modelo = null;
 
         if ($id = $request->query('repetir')) {
             $modelo = Nota::visivelPara($request->user())->where('origem', 'manual')->find($id);
         }
+
+        $copia = $modelo
+            ? MesDaDescricao::avancar((string) $modelo->descricao, $modelo->competencia, Nota::mesCorrente())
+            : ['descricao' => null, 'trocas' => []];
+
+        // O cliente que está no formulário: o da cópia ou, depois de um erro
+        // de validação, o que foi enviado.
+        $documento = Documento::limpar((string) $request->old('tomador_documento', $modelo?->tomador_documento));
 
         // Só os perfis que se emitem à mão. O licenciamento de SaaS sai
         // sozinho a cada cobrança; deixá-lo aqui convidaria a emitir de novo,
@@ -162,16 +173,24 @@ class NotaController extends Controller
 
         // Por onde emitir: só o admin escolhe, e só quando há mais de um
         // gateway disponível (o Portal Nacional precisa do certificado). A
-        // nota repetida sugere o gateway da original.
+        // cópia sugere o padrão de hoje, e não o gateway da original: a nota
+        // mensal que saiu pela Notaas voltaria para ela todo mês, depois da
+        // virada para o portal (15/12/2026).
         $emissores = $request->user()->ehAdmin() ? Emissores::disponiveis($request->user()->empresa) : [];
         $emissorPadrao = match (true) {
-            isset($emissores[$modelo?->emissor]) => $modelo->emissor,
             isset($emissores[config('fiscal.emissor')]) => config('fiscal.emissor'),
             default => 'notaas',
         };
 
         return view('notas.create', [
             'modelo' => $modelo,
+            'descricaoDaCopia' => $copia['descricao'],
+            // Só ao abrir: depois de um erro de validação, o texto que está
+            // na tela já é o que a pessoa enviou.
+            'trocasDeMes' => $request->session()->hasOldInput() ? [] : $copia['trocas'],
+            'temClientes' => $clientes->algum($request->user()),
+            'documentoDoFormulario' => $documento,
+            'notasDoCliente' => $clientes->notasDoMes($request->user(), array_filter([$documento]))[$documento] ?? [],
             'perfis' => $perfis,
             // O município do emitente, para o local da prestação da nutrição.
             'prestador' => $request->user()->empresa->only(['codigo_municipio', 'nome_municipio']),
@@ -200,14 +219,14 @@ class NotaController extends Controller
             // O perfil vem do formulário, mas só pode ser um dos perfis da
             // empresa (a validação recusa o resto). Os códigos de
             // tributação continuam saindo do servidor, nunca do navegador.
-            'competencia' => now()->format('Y-m'),
+            'competencia' => Nota::mesCorrente(),
             'tomador_documento' => Documento::limpar($dados['tomador_documento']),
             'tomador_cep' => preg_replace('/\D/', '', (string) ($dados['tomador_cep'] ?? '')) ?: null,
             'criada_por' => $request->user()->id,
         ]), $request->validated('emissor'));
 
         // A recusa abre a lista nas não emitidas: no filtro padrão a nota
-        // sumiria, e é dela que sai o "Repetir" para corrigir.
+        // sumiria, e é dela que sai o "Copiar" para corrigir.
         $lista = $nota->wasRecentlyCreated && $nota->status === 'erro' ? ['situacao' => 'erro'] : [];
 
         return redirect()->route('notas.index', $lista)->with('sucesso', match (true) {

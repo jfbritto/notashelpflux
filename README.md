@@ -71,7 +71,11 @@ No ar em notas.helpflux.com.br desde agosto/2026.
   12 caracteres ou mais, fora das vazadas em produção, e HSTS.
 
 - **Emissão pela tela** (nutrição e desenvolvimento), lista com filtros
-  (situação, serviço e origem; abre nas emitidas e em emissão), repetir nota, cancelamento com motivo e "Verificar agora". O CNPJ colado
+  (situação, serviço e origem; abre nas emitidas e em emissão), cancelamento
+  com motivo e "Verificar agora". "Copiar" (15/12/2026, antes "Repetir") abre
+  uma nota nova com os dados de outra, com o mês da descrição atualizado, e
+  avisa se o cliente já tem nota do serviço no mês. "Cliente já atendido"
+  acha o cliente nas notas manuais emitidas, sem cadastro. O CNPJ colado
   preenche o cliente pela Receita (BrasilAPI, com o minhareceita.org de
   reserva), e o CEP completa a cidade e o código IBGE.
 - **Painel** (`/painel`, a tela inicial desde 10/12/2026): o emitido no mês
